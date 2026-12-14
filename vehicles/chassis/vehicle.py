@@ -48,6 +48,7 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
         self.press_s = 0.0              # пока > 0, солвер «ведёт» скорость (давление)
         self.shoved_s = 0.0             # пока > 0, после толчка вдоль корпуса машина тормозит гусеницами усиленно
         self.last_throttle = 0.0        # газ после учёта оглушения (нужен давлению)
+        self.last_steer = 0.0           # руль после учёта оглушения и сбитых гусениц (нужен тарану)
         self.terrain_k = 1.0            # множитель скорости от местности под корпусом
         self.terrain_kind = None        # вид вязкой местности под корпусом (TerrainKind) или None: трава
         self._terrain = None            # карта препятствий; её передаёт GameContext в update()
@@ -249,6 +250,7 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
             throttle = steer = 0.0
             braking = True
         self.last_throttle = throttle
+        self.last_steer = steer
         delta_hull = self._rotate_hull(steer, dt, obstacles)
         distance = self._drive(throttle, steer, dt, obstacles, braking)
         if self.press_s > 0.0 and abs(throttle) > 0.0:      # упёрлись и давим: гусеницы пробуксовывают

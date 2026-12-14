@@ -4,6 +4,7 @@ import math
 
 from engine import (
     heading_vector, convex_segment_hit, to_local_frame, vec_to_local, vec_from_local, PX_PER_M,
+    point_in_convex,
 )
 from combat import resolve_hit, effective_armor
 from vehicles.chassis.params import ARMOR_K, SCREEN_RAY_BACK_M, SCREEN_RAY_FWD_M
@@ -26,6 +27,13 @@ class HitModelMixin:
         side = 1.0 if mid > 0.0 else -1.0
         return normal[0] * side < -0.5  # нормаль смотрит к оси танка
 
+    def _hidden_inner_entry(self, part, normal, u, v):
+        """Вход в гусеницу через внутреннюю грань не считается попаданием, только если точка входа
+        (u, v) лежит внутри другой части корпуса."""
+        if not self._enters_track_from_inside(part, normal):
+            return False
+        return any(p is not part and point_in_convex(p, u, v) for p in self._local_parts())
+
     def raycast(self, x0, y0, x1, y1):
         """Пересечение отрезка с корпусом: (self, t, normal) или None."""
         cx, cy, _, _, ang = self.hull_obb()
@@ -35,7 +43,9 @@ class HitModelMixin:
         best = None
         for part in self._local_parts():
             res = convex_segment_hit(part, u0, v0, u1, v1)
-            if res is None or self._enters_track_from_inside(part, res[1]):
+            if res is None:
+                continue
+            if self._hidden_inner_entry(part, res[1], u0 + (u1 - u0) * res[0], v0 + (v1 - v0) * res[0]):
                 continue
             if best is None or res[0] < best[0]:
                 best = res
@@ -105,16 +115,21 @@ class HitModelMixin:
             hull_deg = self.hull_angle
         wx, wy = heading_vector(from_deg)
         ex, ey = vec_to_local(wx, wy, hull_deg)       # единичный вектор на стрелка в системе корпуса
-        tx, ty = -ey * lateral, ex * lateral          # точка прицеливаниdddddddddddddddddddddddddя
+        tx, ty = -ey * lateral, ex * lateral          # точка прицеливания
         reach = 50.0                                  # м: заведомо больше корпуса
         best = None
+        sx, sy = tx + ex * reach, ty + ey * reach
         for part in self._local_parts():
-            res = convex_segment_hit(part, tx + ex * reach, ty + ey * reach,
-                                     tx - ex * reach, ty - ey * reach)
-            if res is None or self._enters_track_from_inside(part, res[1]):
+            res = convex_segment_hit(part, sx, sy, tx - ex * reach, ty - ey * reach)
+            if res is None:
+                continue
+            if self._hidden_inner_entry(part, res[1], sx - 2.0 * reach * ex * res[0],
+                                        sy - 2.0 * reach * ey * res[0]):
                 continue
             if best is None or res[0] < best[0]:
                 best = res
+        if best is None:
+            return self.armor_at(None, hull_deg), 1.0, 0.0
         nu, nv = best[1]
         cos_i = abs(ex * nu + ey * nv)
         normal = vec_from_local(nu, nv, hull_deg)

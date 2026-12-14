@@ -78,8 +78,7 @@ class MotionMixin:
         s = self.spec
         k = self.mods.turn_k
         # на ходу развернуться тяжелее, чем с места
-        speed_k = 1.0 - HULL_TURN_SPEED_LOSS * min(1.0, abs(self.speed_kmh) / s.v_max)
-        target = steer * s.hull_turn * k * speed_k * (0.5 + 0.5 * self.terrain_k)
+        target = self._steer_spin_target(steer)
         self.hull_rate = self._approach(self.hull_rate, target,
                                         s.hull_alpha * k, s.hull_alpha * k * HULL_BRAKE_K, dt)
         # свободное вращение после удара (сверх рабочей скорости поворота) гасится сцеплением гусениц
@@ -112,6 +111,19 @@ class MotionMixin:
                 self.hull_rate = 0.0
         self.hull_angle = new
         return delta
+
+    def _steer_spin_target(self, steer):
+        """Скорость вращения корпуса (°/с), которую даёт руль steer. На ходу развернуться тяжелее, чем с места."""
+        s = self.spec
+        speed_k = 1.0 - HULL_TURN_SPEED_LOSS * min(1.0, abs(self.speed_kmh) / s.v_max)
+        return steer * s.hull_turn * self.mods.turn_k * speed_k * (0.5 + 0.5 * self.terrain_k)
+
+    def free_spin_deg_s(self, spin):
+        """Часть вращения spin (°/с), полученная НЕ от руля."""
+        driven = self._steer_spin_target(self.last_steer)
+        if driven * spin <= 0.0:
+            return spin
+        return spin - math.copysign(min(abs(spin), abs(driven)), spin)
 
     def _turn_with_resistance(self, old, delta, blocked):
         """Поворот на delta упёрся в препятствие."""

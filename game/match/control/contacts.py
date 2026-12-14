@@ -40,8 +40,9 @@ class TankBody:
         return vx / PX_PER_M, vy / PX_PER_M
 
     def omega(self):
-        spin = self.v.hull_rate if self.v.contact_spin is None else self.v.contact_spin
-        return math.radians(spin)
+        v = self.v
+        spin = v.hull_rate if v.contact_spin is None else v.contact_spin
+        return math.radians(v.free_spin_deg_s(spin))
 
     def apply(self, dvx, dvy, dw):
         self.v.apply_velocity_change(dvx, dvy, dw, self.v.push_ramp_s())
