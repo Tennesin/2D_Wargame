@@ -52,6 +52,16 @@ class _Crowd:
                 result.extend(t.footprint_at(t.x, t.y, t.hull_angle))
         return result
 
+    def allies_of(self, v):
+        """В фоне команд для объезда нет."""
+        return [a.v for a in self._actors if a.v is not v and a.v.alive]
+
+    def allied_bots(self, v):
+        return [a for a in self._actors if a.v is not v and a.v.alive]
+
+    def enemies_of(self, v):
+        return [a.v for a in self._actors if a.v.alive and a.v.team is not v.team]
+
     def blocks_obb(self, obb):
         """Задевает ли прямоугольник хоть одну живую машину (для SpawnFinder)."""
         return any(a.v.hits_obb(obb) for a in self._actors if a.v.alive)

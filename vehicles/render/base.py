@@ -3,7 +3,7 @@
 import math
 import pygame
 
-from engine import LRUCache, SHADOW_ALPHA, heading_vector, clamp, Team, PX_PER_M, vec_from_local
+from engine import LRUCache, SHADOW_ALPHA, heading_vector, clamp, PX_PER_M, vec_from_local
 from vehicles.chassis.params import (
     TRACK_LINK_M, LIFT_HEIGHT_M, LIFT_K_GEAR, LIFT_K_HULL, LIFT_K_TURRET, LIFT_BASE_K
 )
@@ -131,7 +131,7 @@ class GunVehicleRenderer(HullPartsMixin):
         bl = int(round(spec.BARREL_LEN_M / BARREL_LEN_STEP_M))
         bt = int(round(spec.BARREL_THICK_M / BARREL_THICK_STEP_M))
         team = tank.team_color
-        paint = None if tank.team is Team.PLAYER else team
+        paint = tank.paint
         emblem = tank.emblem
         broken = (tank.tracks.is_broken(LEFT), tank.tracks.is_broken(RIGHT))
 
@@ -346,7 +346,7 @@ class GunVehicleRenderer(HullPartsMixin):
         spec = vehicle.spec
         look = spec.LOOK
         team = vehicle.team_color
-        paint = None if vehicle.team is Team.PLAYER else team
+        paint = vehicle.paint
         ppm = self._ppm
         hs, ts = spec.HULL_SCALE, spec.TURRET_SCALE
 

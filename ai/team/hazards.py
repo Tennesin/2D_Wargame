@@ -24,11 +24,8 @@ def friendly_fire_on(ctx):
     return settings is not None and settings.friendly_fire
 
 def allies_near(ctx, me, x, y, radius):
-    """Есть ли живой союзник me (кроме него самого), чей корпус задевает круг (x, y, radius)."""
-    for b in ctx.fleet.bots:
-        t = b.tank
-        if t is me or not t.alive:
-            continue
+    """Есть ли живой союзник, чей корпус задевает круг (x, y, radius)."""
+    for t in ctx.fleet.allies_of(me):
         if obb_distance_to_point(t.hull_obb(), x, y) < radius:
             return True
     return False

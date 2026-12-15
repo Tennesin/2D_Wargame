@@ -41,10 +41,7 @@ class AllyAvoider:
         margin = MARGIN_M * PX_PER_M
 
         shift, cap_ms, brake = 0.0, float("inf"), False
-        for b in ctx.fleet.bots:
-            ally = b.tank
-            if ally is me or not ally.alive:
-                continue
+        for ally in ctx.fleet.allies_of(me):
             px, py = ally.x - me.x, ally.y - me.y
             reach = r_me + _radius(ally) + margin
             along = px * dx + py * dy

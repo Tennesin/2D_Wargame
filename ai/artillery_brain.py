@@ -225,10 +225,7 @@ class ArtilleryBrain:
         stats = me.spec.shell_stats
         flight = min(dist / stats.speed_px, PREDICT_CAP_S)
         danger = stats.outer_radius_px + ALLY_MARGIN_M * PX_PER_M
-        for b in ctx.fleet.bots:
-            ally = b.tank
-            if ally is me or not ally.alive:
-                continue
+        for ally in ctx.fleet.allies_of(me):
             vx, vy = ally.velocity_px()
             reach = danger + ally.spec.HULL_REACH_PX
             for f in (0.0, 0.5, 1.0):

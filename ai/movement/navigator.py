@@ -111,10 +111,7 @@ class Navigator:
     def _ally_discs(me, ctx):
         out = []
         pad = ALLY_PAD_M * PX_PER_M
-        for b in ctx.fleet.bots:
-            t = b.tank
-            if t is me or not t.alive:
-                continue
+        for t in ctx.fleet.allies_of(me):
             r = t.spec.HULL_REACH_PX + pad
             out.append((t.x, t.y, r))
             vx, vy = t.velocity_px()

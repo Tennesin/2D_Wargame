@@ -2,8 +2,12 @@
 from enum import Enum, auto
 
 class Team(Enum):
-    PLAYER = auto()
-    BOTS = auto()
+    BLUE = 1
+    RED = 2
+    # Прежние имена: псевдонимы тех же значений (Team.PLAYER is Team.BLUE).
+    # Удалить на этапе 8, когда в проекте не останется их использований.
+    PLAYER = 1
+    BOTS = 2
 
 class VehicleKind(Enum):
     MBT = auto()

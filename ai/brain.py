@@ -328,10 +328,10 @@ class BotBrain:
         """Ближний борт, но если по нему уже кто-то обходит, берём противоположный."""
         near = self._nearer_flank(me, enemy)
         load = 0
-        for b in ctx.fleet.bots:
+        for b in ctx.fleet.allied_bots(me):
             brain = b.brain
-            if brain is not self and brain.intent is Intent.FLANK:
-                load += brain._flank_side                         # +1 справа, -1 слева
+            if brain is not self and getattr(brain, "intent", None) is Intent.FLANK:
+                load += brain._flank_side
         return -near if near * load >= 1 else near
 
     @staticmethod

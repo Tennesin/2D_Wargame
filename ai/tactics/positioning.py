@@ -61,13 +61,9 @@ class FirePositionPlanner:
     @staticmethod
     def _others(me, ctx):
         """Позиции союзников и их уже выбранные огневые точки."""
-        pts = []
-        for b in ctx.fleet.bots:
-            t = b.tank
-            if t is me or not t.alive:
-                continue
-            pts.append((t.x, t.y))
-            p = getattr(getattr(b.brain, "firepos", None), "point", None)
+        pts = [(t.x, t.y) for t in ctx.fleet.allies_of(me)]
+        for b in ctx.fleet.allied_bots(me):
+            p = getattr(getattr(getattr(b, "brain", None), "firepos", None), "point", None)
             if p is not None:
                 pts.append(p)
         return pts

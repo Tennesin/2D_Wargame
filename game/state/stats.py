@@ -1,5 +1,5 @@
 """game/state/stats.py — игровая статистика."""
-from engine import Team, TargetType
+from engine import TargetType
 from . import storage
 
 STATS_FILE = "stats.json"
@@ -97,7 +97,7 @@ class MatchStats(StatsData):
         if not self.active or amount <= 0.0:
             return
         me = self.player
-        if source is me and target is not me and target.team is Team.BOTS:
+        if source is me and target is not me and target.team is not me.team:
             self._hurt.add(id(target))
             if via == "ram":
                 self.damage_ram += amount

@@ -27,12 +27,15 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
     PLAYER_TITLE = "Ваша техника"               # заголовок сводки у техники игрока; потомки переопределяют
 
     def __init__(self, x=0.0, y=0.0, *, spec, team_color=(200, 40, 40),
-                 team=Team.PLAYER, label="техника", emblem="", arch_key=None):
+                 team=Team.BLUE, label="техника", emblem="", arch_key=None,
+                 paint=None, title=None):
         self.spec = spec
         self.team_color = team_color
         self.team = team
         self.label = label              # название архетипа для сводки
         self.arch_key = arch_key        # ключ архетипа
+        self.paint = paint              # цвет подкраски корпуса и башни
+        self.title = title              # заголовок сводки
         self.emblem = emblem
         self.x = float(x)
         self.y = float(y)
@@ -214,7 +217,10 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
     def describe(self):
         """(заголовок, [(название, значение), ...]) для краткой сводки. Подклассы дополняют."""
         s = self.spec
-        title = self.PLAYER_TITLE if self.team is Team.PLAYER else f"Враг: {self.label}"
+        if self.title is not None:
+            title = self.title
+        else:
+            title = self.PLAYER_TITLE if self.team is Team.BLUE else f"Враг: {self.label}"
         nose = getattr(s, "nose", None)
         pike = nose == NOSE_PIKE
         rows = [

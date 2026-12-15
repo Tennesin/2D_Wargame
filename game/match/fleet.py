@@ -4,27 +4,38 @@ from engine import obb_distance_to_point
 
 class Fleet:
     def __init__(self, player):
-        self.player = player                # любая Vehicle
-        self.bots = []                      # список ai.Bot
+        self.player = player                # управляемая человеком машина
+        self.bots = []                      # список ai.Bot: все машины под управлением ИИ
         self.on_destroyed = None            # колбэк(танк): бот уничтожен (для статистики)
         self.on_removed = None
-        self._veh_src = None                # список ботов, для которого собран кэш (ссылка, не id)
-        self._veh_len = -1
-        self._veh_cache = ()
 
     @property
     def vehicles(self):
         """Сначала боты, потом игрок (игрок рисуется сверху)."""
-        bots = self.bots
-        if bots is not self._veh_src or len(bots) != self._veh_len:
-            self._veh_src = bots
-            self._veh_len = len(bots)
-            self._veh_cache = tuple(b.tank for b in bots) + (self.player,)
-        return self._veh_cache
+        return tuple(b.tank for b in self.bots) + (self.player,)
+
+    # ---------- отношения «свой / чужой» ----------
+    def allies_of(self, v):
+        """Живые машины команды v, кроме неё самой."""
+        team = v.team
+        return [t for t in self.vehicles if t is not v and t.alive and t.team is team]
+
+    def enemies_of(self, v):
+        """Живые машины другой команды."""
+        team = v.team
+        return [t for t in self.vehicles if t.alive and t.team is not team]
+
+    def team_vehicles(self, team):
+        """Все живые машины команды."""
+        return [t for t in self.vehicles if t.alive and t.team is team]
+
+    def allied_bots(self, v):
+        """Живые Bot (машина + мозг) команды v, кроме самой v."""
+        team = v.team
+        return [b for b in self.bots if b.tank is not v and b.tank.alive and b.tank.team is team]
 
     def remove_dead(self):
-        """Убирает уничтоженных ботов, учитывает их в kills и возвращает сколько убрано.
-        Игрок остаётся всегда."""
+        """Убирает уничтоженных ботов."""
         dead = [b for b in self.bots if not b.tank.alive]
         if not dead:
             return 0
