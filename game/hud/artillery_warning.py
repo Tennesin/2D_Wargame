@@ -11,6 +11,9 @@ RED = (235, 55, 45)
 RED_DARK = (70, 10, 10)
 TEXT = (255, 170, 160)
 
+EDGE_FILL = (255, 128, 20)       # указатель у края экрана (оранжевый, чтобы не путать с красными союзниками)
+EDGE_DARK = (80, 38, 0)
+EDGE_TEXT = (255, 190, 120)
 OUTER_FILL_ALPHA = (40, 95)      # заливка внешней зоны: в начале полёта и перед падением
 INNER_FILL_ALPHA = (50, 125)     # заливка зоны максимума
 OUTER_LINE_ALPHA = 230
@@ -23,10 +26,22 @@ EDGE_INSET = 40                                # отступ указателя
 EDGE_SIZE = 15
 
 class ArtilleryWarning:
-    def __init__(self, effects, camera):
+    def __init__(self, effects, camera, viewer=None, settings=None):
+        """viewer: функция без аргументов, возвращающая технику, чьими глазами смотрим."""
         self.effects = effects
         self.camera = camera
+        self.viewer = viewer
+        self.settings = settings
         self._alpha = AlphaLayer()
+
+    def _is_harmless(self, shell):
+        """Снаряд своей команды зрителю не угрожает, пока выключен «Урон по союзникам»."""
+        if self.viewer is None or shell.owner is None:
+            return False
+        if self.settings is not None and self.settings.friendly_fire:
+            return False
+        me = self.viewer()
+        return me is not None and shell.owner.team is me.team
 
     def draw(self, screen):
         shells = self.effects.artillery_shells
@@ -35,6 +50,8 @@ class ArtilleryWarning:
         w, h = screen.get_size()
         zoom = self.camera.zoom
         for shell in shells:
+            if self._is_harmless(shell):
+                continue
             sx, sy = self.camera.world_to_screen(*shell.target)
             r_out = shell.stats.outer_radius_px * zoom
             if sx + r_out < 0 or sx - r_out > w or sy + r_out < 0 or sy - r_out > h:
@@ -80,8 +97,8 @@ class ArtilleryWarning:
     def _draw_edge(screen, shell, sx, sy):
         w, h = screen.get_size()
         px, py, ang = edge_point(w, h, sx, sy, EDGE_INSET)
-        draw_triangle(screen, px, py, ang, EDGE_SIZE, RED, RED_DARK)
-        label = get_text(f"{shell.time_left:.0f} с", FONT_SIZE_LABEL, TEXT)
+        draw_triangle(screen, px, py, ang, EDGE_SIZE, EDGE_FILL, EDGE_DARK)
+        label = get_text(f"{shell.time_left:.0f} с", FONT_SIZE_LABEL, EDGE_TEXT)
         off = EDGE_SIZE + 16
         rect = label.get_rect(center=(round(px - math.cos(ang) * off), round(py - math.sin(ang) * off)))
         rect.clamp_ip(screen.get_rect())

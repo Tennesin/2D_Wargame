@@ -22,7 +22,10 @@ class PlayView:
         self.markers = BotMarkers(match.fleet, match.camera,
                                   focus=lambda: match.spectator.target or match.player)
         self.stun_indicator = StunIndicator(match.fleet, match.camera)
-        self.artillery_warning = ArtilleryWarning(ctx.effects, match.camera)
+        self.artillery_warning = ArtilleryWarning(
+            ctx.effects, match.camera,
+            viewer=lambda: match.spectator.target or match.player,
+            settings=ctx.settings)
         self.debug = DebugOverlay(clock=clock, ctx=ctx, camera_ctrl=match.camera_ctrl, tank=match.player,
                                   world=world, seed=match.seed, input_handler=match.input,
                                   modes=match.modes, spawner=match.spawner, loot=match.loot,

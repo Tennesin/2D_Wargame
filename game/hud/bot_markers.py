@@ -1,10 +1,10 @@
-"""game/hud/bot_markers.py — синие треугольники-указатели на ботов (на экране и у края экрана)."""
+"""game/hud/bot_markers.py — треугольники-указатели на ботов."""
 import math
 import pygame
 
 from ..config import BOT_MARKERS_ENABLED
 from engine import PX_PER_M, get_text, clamp, FONT_SIZE_LABEL, hp_color
-from .colors import FILL, OUTLINE, TEXT, ALLY_FILL, ALLY_OUTLINE
+from .colors import FILL, OUTLINE, TEXT, ALLY_FILL, ALLY_OUTLINE, ALLY_TEXT
 from .pointers import edge_point, draw_triangle, marker_lift_px
 from ..content import texts
 
@@ -35,29 +35,31 @@ class BotMarkers:
 
         for bot in self.fleet.bots:
             t = bot.tank
-            if not t.alive:
+            if not t.alive or t is player:       # при наблюдении сам наблюдаемый союзник без указателя
                 continue
             sx, sy = self.camera.world_to_screen(t.x, t.y)
 
             ally = t.team is player.team
+            if ally:
+                fill, outline, text = ALLY_FILL, ALLY_OUTLINE, ALLY_TEXT
+            else:
+                fill, outline, text = FILL, OUTLINE, TEXT
+
             if abs(sx - cx) <= hx and abs(sy - cy) <= hy:
                 # бот на экране: треугольник над танком, остриём вниз
                 lift = marker_lift_px(t, zoom)
                 mx, my = sx, sy - lift
-                draw_triangle(screen, mx, my, math.pi / 2.0, ON_SIZE,
-                              ALLY_FILL if ally else FILL, ALLY_OUTLINE if ally else OUTLINE)
+                draw_triangle(screen, mx, my, math.pi / 2.0, ON_SIZE, fill, outline)
                 self._hp_bar(screen, mx, my + ON_SIZE + BAR_GAP, t)  # полоска под остриём
                 continue
-            if ally:
-                continue  # за экраном показываем только врагов
 
-            # бот за экраном: ставим указатель на край, остриё смотрит на бота
+            # бот за экраном: указатель на краю, остриё смотрит на бота (теперь и у союзников)
             px, py, ang = edge_point(w, h, sx, sy, EDGE_INSET)
-            draw_triangle(screen, px, py, ang, EDGE_SIZE, FILL, OUTLINE)
+            draw_triangle(screen, px, py, ang, EDGE_SIZE, fill, outline)
 
             # подпись с дистанцией от танка игрока, чуть глубже внутрь экрана
             dist_m = math.hypot(t.x - player.x, t.y - player.y) / PX_PER_M
-            label = get_text(texts.DISTANCE_FMT.format(dist_m), FONT_SIZE_LABEL, TEXT)
+            label = get_text(texts.DISTANCE_FMT.format(dist_m), FONT_SIZE_LABEL, text)
             off = EDGE_SIZE + 16
             lx = px - math.cos(ang) * off
             ly = py - math.sin(ang) * off
