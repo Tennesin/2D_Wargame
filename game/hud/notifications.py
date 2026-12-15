@@ -51,6 +51,7 @@ class Notifier:
         self._floaters = []
         self.feed = DamageFeed()
         self._pending = []
+        self.feed_top = FEED_TOP
 
     # ---------- вывод ----------
     def say(self, text, color=C_DIM):
@@ -62,6 +63,10 @@ class Notifier:
         """Всплывающий текст над точкой мира."""
         self._floaters.append(_Floater(x, y, text, color))
         del self._floaters[:-FLOAT_MAX]
+
+    def _is_foe(self, vehicle):
+        """Враг ли vehicle для игрока."""
+        return vehicle is not self.player and vehicle.team is not self.player.team
 
     def _push(self, icon, tone, value):
         """Событие для иконочной ленты. Одинаковые «иконка + тон» за один кадр складываются в одно число."""
@@ -81,7 +86,7 @@ class Notifier:
         frag = dealt > 0.0 and res.damage_frac <= 0.0
         if target is me:
             self._hit_on_player(normal, res, dealt, frag)
-        elif owner is me and target.target_type is TargetType.VEHICLE:
+        elif owner is me and target.target_type is TargetType.VEHICLE and self._is_foe(target):
             self._hit_on_enemy(target, normal, res, dealt, frag)
         elif owner is me and target.target_type is TargetType.WALL:
             self._hit_on_wall(target, dealt)
@@ -91,7 +96,7 @@ class Notifier:
         me = self.player
         if target is me:
             self.float_at(me.x, me.y, "рикошет", C_GOOD)
-        elif owner is me and target.target_type is TargetType.VEHICLE:
+        elif owner is me and target.target_type is TargetType.VEHICLE and self._is_foe(target):
             self.float_at(target.x, target.y, "рикошет", C_WARN)
         elif owner is me and target.target_type is TargetType.WALL:
             self.say("Рикошет от стены", C_DIM)
@@ -108,6 +113,8 @@ class Notifier:
             foe, mine, theirs = a, dmg_b, dmg_a
         else:
             return
+        if foe.team is me.team:
+            theirs = 0.0
         if mine <= 0.0 and theirs <= 0.0:
             return
         if theirs > 0.0:
@@ -116,7 +123,7 @@ class Notifier:
         if mine > 0.0:
             self._push(FeedIcon.RAM, FeedTone.BAD, mine)
             self.float_at(me.x, me.y, f"-{mine:.0f}", C_BAD)
-        if foe.hp <= 0.0:
+        if theirs > 0.0 and foe.hp <= 0.0:
             self.say("ЦЕЛЬ УНИЧТОЖЕНА!", C_GOOD)
 
     def on_rock_ram(self, dmg):
@@ -141,7 +148,7 @@ class Notifier:
         if target is me:
             self._push(FeedIcon.SHIELD, FeedTone.WARN, dealt)
             self.float_at(me.x, me.y, f"-{dealt:.0f}", C_WARN)
-        elif owner is me and target.target_type is TargetType.VEHICLE:
+        elif owner is me and target.target_type is TargetType.VEHICLE and self._is_foe(target):
             self._push(FeedIcon.SHELL, FeedTone.WARN, dealt)
             self.float_at(target.x, target.y, f"-{dealt:.0f}", C_WARN)
             if target.hp <= 0.0:
@@ -165,7 +172,7 @@ class Notifier:
         me = self.player
         if target is me:
             self.float_at(me.x, me.y, "гусеница", C_BAD)
-        elif owner is me:
+        elif owner is me and self._is_foe(target):
             self.float_at(target.x, target.y, "гусеница", C_GOOD)
 
     def on_track_repaired(self, vehicle, side):
@@ -201,7 +208,7 @@ class Notifier:
         if target is me:
             self.say("Вы оглушены!", C_BAD)
             self.float_at(me.x, me.y, "оглушение", C_BAD)
-        elif owner is me:
+        elif owner is me and self._is_foe(target):
             self.say("Враг оглушён", C_GOOD)
             self.float_at(target.x, target.y, "оглушение", C_GOOD)
 
@@ -211,7 +218,7 @@ class Notifier:
         where = MODULE_ON.get(module, "модуле")
         if target is me:
             self.say(f"Пробитие снижено на {lost_mm:.0f} мм на {where}", C_GOOD)
-        elif owner is me and target.target_type is TargetType.VEHICLE:
+        elif owner is me and target.target_type is TargetType.VEHICLE and self._is_foe(target):
             self.say(f"Пробитие снижено на {lost_mm:.0f} мм на {where}", C_WARN)
 
     # ---------- разбор попаданий ----------
@@ -260,7 +267,7 @@ class Notifier:
         if vehicle is me:
             self.say("Машину подбросило: орудие заблокировано", C_WARN)
             self.float_at(me.x, me.y, "подброс", C_WARN)
-        else:
+        elif self._is_foe(vehicle):
             self.float_at(vehicle.x, vehicle.y, "подброс", C_GOOD)
 
     # ---------- кадр ----------
@@ -290,7 +297,7 @@ class Notifier:
 
     def _draw_feed(self, screen):
         cx = screen.get_width() // 2
-        y = FEED_TOP + FEED_LINE_H // 2
+        y = self.feed_top + FEED_LINE_H // 2
         for line in self._feed:
             left = FEED_LIFE - line.age
             alpha = 255 if left >= FEED_FADE else int(255 * left / FEED_FADE)

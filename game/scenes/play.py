@@ -5,13 +5,13 @@ import pygame
 
 from engine import PLAYER_TEAM, WORLD
 from inputs import InputHandler, AMMO_HOTKEYS, key_label, Action
-from ui import AmmoBar, UpgradeBar, TankPanel, SILHOUETTE_BOX, DELETE_BUTTON_COLORS
+from ui import AmmoBar, TankPanel, SILHOUETTE_BOX, DELETE_BUTTON_COLORS
 from vehicles import make_vehicle, AMMO_TYPES, RENDERERS, build_silhouette
 from world import Camera, WorldGenerator
 
 from ..content import texts
 from ..hud.notifications import Notifier
-from ..hud.upgrade_link import UpgradeLink
+from ..hud.mode_layers import make_mode_hud
 from ..hud.tank_panel_link import TankPanelLink
 from ..match.match import Match
 from ..match.rules import make_rules
@@ -50,22 +50,23 @@ class PlayScene(Scene):
         self.ammo_bar = AmmoBar([(kind, AMMO_TYPES[kind].code, key_label(action))
                                  for kind, action in zip(tank.spec.ammo_kinds, AMMO_HOTKEYS)],
                                 tank.select_ammo)
-        self.upgrade_bar = UpgradeBar()
+        self.mode_hud = make_mode_hud(session.mode_key)
         self.tank_panel = TankPanel()
         renderer = RENDERERS[session.kind]()
         self.tank_panel.set_silhouette(build_silhouette(renderer, tank, SILHOUETTE_BOX))
-        self.input = InputHandler([self.pause, self.upgrade_bar, self.tank_panel, self.ammo_bar])
+        self.input = InputHandler([self.pause, *self.mode_hud.input_layers,
+                                   self.tank_panel, self.ammo_bar])
         self.notifier = Notifier(tank)
         self.match = Match(self.map_data, tank, self.camera, self.input, self.notifier,
                            make_rules(session), session.settings, on_exit=self._leave)
         self.camera.center_on(*tank.hull_obb()[:2])
-        self.upgrade_link = UpgradeLink(self.upgrade_bar, self.match.loot)
+        self.mode_hud.attach(self.match)
         self.panel_link = TankPanelLink(self.tank_panel, tank, self.match.modes)
 
         yield 0.55, texts.LOADING_SCENERY
         self.view = PlayView(WorldGenerator(self.seed), self._clock, self.match,
-                             self.ammo_bar, self.upgrade_bar, self.tank_panel,
-                             self.notifier, session.settings)
+                             self.ammo_bar, self.tank_panel,
+                             self.notifier, session.settings, self.mode_hud)
         self.view.renderer.set_anchor(tank.x, tank.y)
         for part in self.view.renderer.preload_iter(self.camera):
             yield 0.60 + 0.40 * part
@@ -84,6 +85,9 @@ class PlayScene(Scene):
         """Esc: открыть окно подтверждения."""
         m = self.match
         self.input.pop_world_clicks()                 # клики этого кадра не должны сработать после паузы
+        if m.rules.outcome is not None:
+            self._leave()                             # бой окончен: сразу итоги
+            return
         if not m.player.alive and m.spectator.count == 0:
             self._leave()                             # смотреть не на что: сразу итоги боя
             return
@@ -110,7 +114,7 @@ class PlayScene(Scene):
             return
 
         self.ammo_bar.update(size)
-        self.upgrade_bar.update(size)
+        self.mode_hud.layout(size)
         self.tank_panel.update(size)
 
         if self.pause.active:                  # пауза
@@ -122,7 +126,7 @@ class PlayScene(Scene):
             self.view.handle_hotkeys()
 
         self.match.update(dt, size)
-        self.upgrade_link.update()
+        self.mode_hud.update()
         self.panel_link.update()
         if self.match.is_over:
             self._finish_match()

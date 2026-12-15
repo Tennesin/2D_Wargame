@@ -18,6 +18,8 @@ from .upgrade_icons import make_upgrade_icon, CELL_ICON_PX
 from .feed_icons import FeedIcon, FeedTone
 from .damage_feed import DamageFeed, feed_zone
 from .palette import PartPalette
+from .team_icons import make_team_icon
+from .team_roster import TeamRoster, RosterEntry
 
 __all__ = ["DELETE_BUTTON_COLORS", "ACTIVE_BUTTON_COLORS", "Button", "Checkbox", "Slider", "ScrollArea",
            "SectionHeader", "ParamRow", "make_param_row", "StatsBlock", "InfoText", "AmmoBar",
@@ -26,4 +28,5 @@ __all__ = ["DELETE_BUTTON_COLORS", "ACTIVE_BUTTON_COLORS", "Button", "Checkbox",
            "MiniMap", "AccordionRow", "UpgradeBar", "CellView", "OfferView","TankPanel", "SILHOUETTE_BOX",
            "ModuleView", "MODULE_OK", "MODULE_BROKEN", "MODULE_REPAIR", "TERRAIN_PLAIN",
            "TERRAIN_WATER", "TERRAIN_MUD", "make_upgrade_icon", "CELL_ICON_PX",
-           "FeedIcon", "FeedTone", "DamageFeed", "feed_zone", "PartPalette"]
+           "FeedIcon", "FeedTone", "DamageFeed", "feed_zone", "PartPalette", "make_team_icon",
+           "TeamRoster", "RosterEntry"]

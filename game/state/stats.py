@@ -134,7 +134,7 @@ class MatchStats(StatsData):
         if not self.active or target.target_type is not TargetType.VEHICLE:
             return
         me = self.player
-        if owner is me and target is not me:
+        if owner is me and target is not me and target.team is not me.team:
             self.ricochets_own += 1
         elif target is me and owner is not me:
             self.ricochets_armor += 1
@@ -143,7 +143,7 @@ class MatchStats(StatsData):
         if not self.active:
             return
         me = self.player
-        if source is me and target is not me:
+        if source is me and target is not me and target.team is not me.team:
             self.stuns_dealt += 1
         elif target is me:
             self.stuns_taken += 1
@@ -154,7 +154,7 @@ class MatchStats(StatsData):
         me = self.player
         if target is me:
             self.tracks_lost += 1
-        elif source is me:
+        elif source is me and target.team is not me.team:
             self.tracks_broken += 1
 
     def on_track_repaired(self, vehicle):

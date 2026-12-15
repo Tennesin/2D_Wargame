@@ -17,10 +17,6 @@ EXCLUDED_KEYS = ()           # архетипы, которых нет в ком
 FALLBACK_KEY = "universal"   # если все разрешённые архетипы исключены
 REPEAT_K = 0.5               # каждый повтор архетипа в команде вдвое менее вероятен
 
-C_GOOD = (110, 220, 110)
-C_BAD = (240, 80, 70)
-C_DIM = (170, 176, 186)
-
 class TeamBattleRules(GameRules):
     key = MODE_TEAM
 
@@ -106,9 +102,8 @@ class TeamBattleRules(GameRules):
         if mine and foes:
             return
         if not mine and not foes:
-            self.outcome, text, color = "draw", texts.TEAM_DRAW, C_DIM
+            self.outcome = "draw"
         elif mine:
-            self.outcome, text, color = "win", texts.TEAM_WIN, C_GOOD
+            self.outcome = "win"
         else:
-            self.outcome, text, color = "lose", texts.TEAM_LOSE, C_BAD
-        self._match.ctx.notifier.say(text, color)        # временно: нормальный экран итога будет в этапе 7
+            self.outcome = "lose"

@@ -188,9 +188,10 @@ MIRROR_LABEL = "Копия"
 TEAM_ALLY_TITLE = "Союзник: {name}"
 TEAM_ENEMY_TITLE = "Враг: {name}"
 TEAM_MIRROR_TITLE = "Враг: копия вашего танка"
-TEAM_WIN = "Победа! Все враги уничтожены. Esc: итоги боя"
+TEAM_WIN = "Победа! Все враги уничтожены"
 TEAM_LOSE = "Поражение: ваша команда уничтожена"
 TEAM_DRAW = "Ничья: обе команды уничтожены"
+TEAM_OUTCOME_HINT = "{key} — итоги боя"
 
 # Пауза
 PAUSE_TITLE = "Выход из боя"
