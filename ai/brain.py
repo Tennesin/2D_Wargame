@@ -97,6 +97,23 @@ class BotBrain:
         self._m_key = None
         self._m = None
 
+    def on_target_changed(self):
+        """Всё, что было посчитано про старую цель, больше не годится."""
+        if self.intent is Intent.BREACH:
+            self._stop_breach()
+        elif self.intent is Intent.COVER:
+            self.cover.abort(COVER_RETRY_S)
+        self.intent = Intent.ADVANCE
+        self._hold = 0.0
+        self._think_in = 0.0  # решить заново уже в этом кадре
+        self._react_left = None
+        self._futile_t = 0.0
+        self._flank_t = 0.0
+        self._flank_block_until = 0.0
+        self._m_key = None
+        self.firepos.invalidate()
+        self.nav.invalidate()
+
     # ==========================================
     # КАДР
     # ==========================================

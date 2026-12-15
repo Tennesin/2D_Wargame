@@ -7,7 +7,7 @@ from .palette import (CONCRETE_SIDE, OUTLINE_DARK, SHADOW_ALPHA, AMMO_COLORS,
 from .param import Param
 from .mathx import (TAU, normalize_angle, shortest_angle_diff, clamp, lerp, lerp_color, shade_color,
                     heading_vector, find_free_fraction, fmt_num, bearing_deg, round_to)
-from .kinds import Team, VehicleKind, TargetType, AmmoKind
+from .kinds import Team, VehicleKind, TargetType, AmmoKind, PLAYER_TEAM, ENEMY_TEAM
 from .geometry import (
     obb_hits_obb, obb_hits_convex, obb_segment_hit, obb_outside_rect,
     obb_contact, obb_convex_contact, obb_distance_to_point, shrink_polygon,
@@ -30,7 +30,7 @@ __all__ = [
     "Team", "VehicleKind", "TargetType", "AmmoKind",
     "obb_hits_obb", "obb_hits_convex", "obb_segment_hit", "obb_outside_rect",
     "obb_contact", "convex_segment_hit", "point_in_convex", "is_convex", "edge_normal_away",
-    "to_local_frame", "vec_to_local", "vec_from_local",
+    "to_local_frame", "vec_to_local", "vec_from_local", "PLAYER_TEAM", "ENEMY_TEAM",
     "obb_convex_contact", "obb_distance_to_point", "shrink_polygon",
     "LRUCache", "hash_int", "hash_float", "value_noise", "SEED_SALT",
     "FONT_SIZE_TITLE", "FONT_SIZE_HEADER", "FONT_SIZE_LABEL",

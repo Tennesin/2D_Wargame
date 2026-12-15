@@ -33,6 +33,7 @@ class Archetype:
     caps: dict = field(default_factory=dict)   # {ключ ползунка: верхний предел значения}; нет ключа = без предела
     standoff: bool = False              # дальнобойный: держит дистанцию и ищет позицию с линией огня
     length_shift: tuple = (0.0, 0.0)
+    ally_color: tuple = (200, 64, 56)  # цвет, если машина в команде игрока
 
 @dataclass(frozen=True)
 class Skill:
@@ -45,7 +46,7 @@ DEFAULT_SKILL = Skill()
 _w = _reference_weights()
 
 UNIVERSAL = Archetype(
-    "Универсал", _w, (64, 140, 200),
+    "Универсал", _w, (64, 140, 200), ally_color=(200, 64, 56),
     engage_dist_m=22.0, flank_bias=0.3,
     jitter=0.0, retreat_hp=0.35, cover_bias=0.3,
     aspect_deg=150.0, aspect_tol_deg=30.0, aspect_drive=1.6,
@@ -58,7 +59,7 @@ BUNKER = Archetype(
     "Бункер",
     {"gun_caliber_mm": 0.45, "front_armor_mm": 1.0, "side_armor_mm": 0.9,
      "rear_armor_mm": 0.7, "engine_power_hp": 0.8},
-    (36, 66, 150),
+    (36, 66, 150), ally_color=(150, 36, 44),
     engage_dist_m=16.0, flank_bias=0.0,
     retreat_hp=0.0, cover_bias=0.0,
     spawn_weight=0.5, edge_k=0.3,
@@ -73,7 +74,7 @@ DESTROYER = Archetype(
     "Уничтожитель",
     {"gun_caliber_mm": 1.0, "front_armor_mm": 0.65, "side_armor_mm": 0.10,
      "rear_armor_mm": 0.08, "engine_power_hp": 0.5},
-    (96, 72, 214),
+    (96, 72, 214), ally_color=(196, 48, 104),
     engage_dist_m=28.0, flank_bias=0.2,
     retreat_hp=0.5, cover_bias=0.8,
     spawn_weight=0.8, edge_k=0.3,
@@ -88,7 +89,7 @@ SCOUT = Archetype(
     "Разведчик",
     {"gun_caliber_mm": 0.35, "front_armor_mm": 0.15, "side_armor_mm": 0.10,
      "rear_armor_mm": 0.08, "engine_power_hp": 1.0},
-    (110, 175, 235),
+    (110, 175, 235), ally_color=(235, 120, 105),
     engage_dist_m=26.0, flank_bias=0.8,
     retreat_hp=0.3, cover_bias=0.2,
     spawn_weight=1.2, edge_k=1.0,
@@ -103,7 +104,7 @@ ASSAULT = Archetype(
     "Штурм",
     {"gun_caliber_mm": 0.65, "front_armor_mm": 1.0, "side_armor_mm": 0.12,
      "rear_armor_mm": 0.08, "engine_power_hp": 0.75},
-    (30, 120, 150),
+    (30, 120, 150), ally_color=(165, 55, 45),
     engage_dist_m=10.0, flank_bias=0.0,
     retreat_hp=0.0, cover_bias=0.0,
     spawn_weight=0.6, edge_k=0.0,
@@ -119,7 +120,7 @@ SNIPER = Archetype(
     "Дальнобой",
     {"gun_caliber_mm": 1.0, "front_armor_mm": 0.10, "side_armor_mm": 0.06,
      "rear_armor_mm": 0.05, "engine_power_hp": 0.5},
-    (140, 120, 230),
+    (140, 120, 230), ally_color=(222, 96, 140),
     engage_dist_m=40.0, flank_bias=0.0,
     retreat_hp=0.5, cover_bias=0.6,
     spawn_weight=0.7, edge_k=0.2,
@@ -135,7 +136,7 @@ ARTILLERY = Archetype(
     "Артиллерия",
     {"gun_caliber_mm": 0.75, "front_armor_mm": 0.35, "side_armor_mm": 0.30,
      "rear_armor_mm": 0.30, "engine_power_hp": 0.50},
-    (200, 120, 40),
+    (30, 195, 170), ally_color=(200, 120, 40),
     engage_dist_m=110.0, flank_bias=0.0,
     jitter=0.06, kind=VehicleKind.SPG,
     caps={key: p.max for key, p in SPG_PARAMS.items()},

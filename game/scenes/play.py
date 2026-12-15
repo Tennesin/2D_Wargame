@@ -3,7 +3,7 @@
 в генератор load(): его по кусочкам выполняет LoadingScene."""
 import pygame
 
-from engine import Team, WORLD
+from engine import PLAYER_TEAM, WORLD
 from inputs import InputHandler, AMMO_HOTKEYS, key_label
 from ui import AmmoBar, UpgradeBar, TankPanel, SILHOUETTE_BOX
 from vehicles import make_vehicle, AMMO_TYPES, RENDERERS, build_silhouette
@@ -45,7 +45,7 @@ class PlayScene(Scene):
         size = pygame.display.get_surface().get_size()
         WORLD.set_size(self.map_data.width_m, self.map_data.length_m)
         self.camera = Camera(*size)
-        tank = make_vehicle(session.kind, session.spec(), team=Team.BLUE)
+        tank = make_vehicle(session.kind, session.spec(), team=PLAYER_TEAM)
         self.ammo_bar = AmmoBar([(kind, AMMO_TYPES[kind].code, key_label(action))
                                  for kind, action in zip(tank.spec.ammo_kinds, AMMO_HOTKEYS)],
                                 tank.select_ammo)

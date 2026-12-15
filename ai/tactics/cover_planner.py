@@ -92,7 +92,7 @@ class CoverPlanner:
         # состояние "hold"
         if not hidden or me.hp < self._hp0 - COVER_HP_DROP * me.max_hp:
             return self._retry(me, enemy, ctx)                        # игрок сместился, стена рухнула или бьют
-        att = attention(enemy, me, [b.tank for b in ctx.fleet.bots])
+        att = attention(enemy, me, ctx.fleet.allies_of(me))
         if att == "me":
             self._calm_t = 0.0
             if dist < COVER_PANIC_M * PX_PER_M:

@@ -1,5 +1,4 @@
-"""ai/team/hazards.py — зоны обстрела САУ и общие проверки «не заденет ли своих».
-Работает только при включённом friendly_fire: иначе союзники от фугасов неуязвимы."""
+"""ai/team/hazards.py — зоны обстрела САУ и общие проверки «не заденет ли своих»."""
 import math
 from typing import NamedTuple
 
@@ -71,22 +70,25 @@ class HazardBoard:
 
     def zones(self, me):
         """Зоны, опасные для me. Радиус увеличен на габарит me: центр бота должен быть за кромкой."""
-        if not self.settings.friendly_fire:
-            return ()
+        ff = self.settings.friendly_fire
         grow = me.spec.HULL_REACH_PX + SAFE_MARGIN_M * PX_PER_M
         out = []
-        for shell in self.effects.artillery_shells:      # уже летящие снаряды
+        for shell in self.effects.artillery_shells:  # уже летящие снаряды
             if not shell.alive:
+                continue
+            owner = shell.owner
+            if not ff and (owner is None or owner.team is me.team):
                 continue
             tx, ty = shell.target
             out.append(Zone(tx, ty, shell.stats.outer_radius_px + grow, shell.time_left,
                             id(shell), False))
-        for b in self.fleet.bots:                         # САУ, которые вот-вот выстрелят
-            zone = getattr(b.brain, "pending_zone", None)
-            if zone is None or b.tank is me:
-                continue
-            x, y, r = zone
-            out.append(Zone(x, y, r + grow, 0.0, id(b), True))
+        if ff:
+            for b in self.fleet.bots:  # свои САУ, которые вот-вот выстрелят
+                zone = getattr(b.brain, "pending_zone", None)
+                if zone is None or b.tank is me or b.tank.team is not me.team:
+                    continue
+                x, y, r = zone
+                out.append(Zone(x, y, r + grow, 0.0, id(b), True))
         return tuple(out)
 
     def escape_point(self, me):

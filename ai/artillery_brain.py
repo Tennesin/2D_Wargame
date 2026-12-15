@@ -55,6 +55,14 @@ class ArtilleryBrain:
         self._sx = self._sy = 0.0                  # единичный случайный вектор разброса текущего выстрела
         self._roll_scatter()
 
+    def on_target_changed(self):
+        self.pending_zone = None
+        self.hold_reason = ""
+        self._hold = 0.0
+        self._think_in = 0.0
+        self.nav.invalidate()
+        self._roll_scatter()
+
     # ==========================================
     # КАДР
     # ==========================================

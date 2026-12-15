@@ -70,9 +70,6 @@ class RamController:
         for v in self.fleet.vehicles:
             v.contact_push = None
             v.contact_spin = None
-        for v in self.fleet.vehicles:
-            v.contact_push = None
-            v.contact_spin = None
             if v.alive:
                 v.keep_in_world(WORLD.half_w_px, WORLD.half_h_px)
 

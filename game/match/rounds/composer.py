@@ -1,6 +1,6 @@
 """game/match/rounds/composer.py — состав группы: какие архетипы открыты, кого выбрать, под какой бюджет.
 Не знает ни про экран, ни про поиск места: на вход игрок и номер раунда, на выход готовые танки."""
-from engine import Team
+from engine import ENEMY_TEAM
 from vehicles import VEHICLE_TYPES, make_vehicle
 from ai import ARCHETYPES, fit_loadout, threat_profile, counter_multipliers
 from ai.roster.loadout import loadout_cost
@@ -32,7 +32,7 @@ class GroupComposer:
             budget = value * frac
             values = fit_loadout(arch, budget, self.rng)
             spec = VEHICLE_TYPES[arch.kind].spec_cls.from_values(values, unbounded=True)
-            tank = make_vehicle(arch.kind, spec, team_color=arch.color, team=Team.RED,
+            tank = make_vehicle(arch.kind, spec, team_color=arch.color, team=ENEMY_TEAM,
                                 paint=arch.color, label=arch.name, emblem=arch.emblem, arch_key=key)
             result.append((arch, tank))
             info.append(f"{arch.name} {loadout_cost(values, VEHICLE_TYPES[arch.kind]) / budget * 100:.0f}%")

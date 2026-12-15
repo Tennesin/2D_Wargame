@@ -169,7 +169,6 @@ class MotionMixin:
 
         self.x, self.y = new_x, new_y
         return along
-        return along
 
     def _move_along_obstacle(self, dx, dy, blocked):
         """Прямой путь (dx, dy) упёрся в препятствие."""

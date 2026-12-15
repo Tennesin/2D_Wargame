@@ -4,7 +4,7 @@ import pygame
 
 from ..config import BOT_MARKERS_ENABLED
 from engine import PX_PER_M, get_text, clamp, FONT_SIZE_LABEL, hp_color
-from .colors import FILL, OUTLINE, TEXT
+from .colors import FILL, OUTLINE, TEXT, ALLY_FILL, ALLY_OUTLINE
 from .pointers import edge_point, draw_triangle, marker_lift_px
 from ..content import texts
 
@@ -38,13 +38,17 @@ class BotMarkers:
                 continue
             sx, sy = self.camera.world_to_screen(t.x, t.y)
 
+            ally = t.team is player.team
             if abs(sx - cx) <= hx and abs(sy - cy) <= hy:
                 # бот на экране: треугольник над танком, остриём вниз
                 lift = marker_lift_px(t, zoom)
                 mx, my = sx, sy - lift
-                draw_triangle(screen, mx, my, math.pi / 2.0, ON_SIZE, FILL, OUTLINE)
-                self._hp_bar(screen, mx, my + ON_SIZE + BAR_GAP, t)   # полоска под остриём
+                draw_triangle(screen, mx, my, math.pi / 2.0, ON_SIZE,
+                              ALLY_FILL if ally else FILL, ALLY_OUTLINE if ally else OUTLINE)
+                self._hp_bar(screen, mx, my + ON_SIZE + BAR_GAP, t)  # полоска под остриём
                 continue
+            if ally:
+                continue  # за экраном показываем только врагов
 
             # бот за экраном: ставим указатель на край, остриё смотрит на бота
             px, py, ang = edge_point(w, h, sx, sy, EDGE_INSET)

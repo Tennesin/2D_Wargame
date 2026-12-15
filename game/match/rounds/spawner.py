@@ -57,6 +57,10 @@ class BotSpawner:
         return (self.phase is RoundPhase.COUNTDOWN and self.anchor is not None
                 and self._t % 1.0 < 0.5)
 
+    def _enemies_on_map(self):
+        team = self.fleet.player.team
+        return sum(1 for b in self.fleet.bots if b.tank.team is not team)
+
     @property
     def group_total(self):
         return len(self._pending) if self.phase is RoundPhase.COUNTDOWN else len(self._group)
@@ -79,7 +83,7 @@ class BotSpawner:
 
     def _has_room(self):
         """Поместится ли ожидающая группа в лимит MAX_BOTS вместе с живыми ботами."""
-        return len(self.fleet.bots) + len(self._pending) <= MAX_BOTS
+        return self._enemies_on_map() + len(self._pending) <= MAX_BOTS
 
     # ---------- кадр ----------
     def update(self, dt):
@@ -223,8 +227,8 @@ class BotSpawner:
     # ---------- появление группы ----------
     def _spawn_group(self):
         """Ставит всю группу вокруг анкера. Если хоть один танк не поместился, откатывает и возвращает False."""
-        if len(self.fleet.bots) + len(self._pending) > MAX_BOTS:
-            return False                                  # на карте слишком много: ждём
+        if self._enemies_on_map() + len(self._pending) > MAX_BOTS:
+            return False
 
         player = self.fleet.player
         ax, ay = self._anchor_outside_screen()

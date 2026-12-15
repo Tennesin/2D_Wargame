@@ -7,7 +7,7 @@
 import math
 
 from engine import (
-    obb_hits_obb, VehicleCommand, heading_vector, Team, AmmoKind,
+    obb_hits_obb, VehicleCommand, heading_vector, PLAYER_TEAM, AmmoKind,
     TargetType, fmt_num, to_local_frame, PX_PER_M, clamp
 )
 from vehicles.mods import NO_MODS
@@ -27,7 +27,7 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
     PLAYER_TITLE = "Ваша техника"               # заголовок сводки у техники игрока; потомки переопределяют
 
     def __init__(self, x=0.0, y=0.0, *, spec, team_color=(200, 40, 40),
-                 team=Team.BLUE, label="техника", emblem="", arch_key=None,
+                 team=PLAYER_TEAM, label="техника", emblem="", arch_key=None,
                  paint=None, title=None):
         self.spec = spec
         self.team_color = team_color
@@ -220,7 +220,7 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
         if self.title is not None:
             title = self.title
         else:
-            title = self.PLAYER_TITLE if self.team is Team.BLUE else f"Враг: {self.label}"
+            title = self.PLAYER_TITLE if self.team is PLAYER_TEAM else f"Враг: {self.label}"
         nose = getattr(s, "nose", None)
         pike = nose == NOSE_PIKE
         rows = [
