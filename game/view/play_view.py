@@ -46,6 +46,7 @@ class PlayView:
         m = self.match
         mouse = m.input.mouse_pos
         alive = m.player.alive
+        self.renderer.set_anchor(m.player.x, m.player.y)
 
         self.renderer.draw(screen, m.camera, aim=m.combat.aim_info(),
                            ground_layer=self.loot_view.draw_ground)

@@ -2,6 +2,7 @@
 import math
 import time
 import pygame
+import itertools
 
 from engine import LRUCache, WORLD
 from .generator import CHUNK_SIZE, GRASS_PALETTE
@@ -15,7 +16,8 @@ MIN_CACHED_CHUNKS = 1200    # базовые текстуры лёгкие (16 �
 BUILD_MS = 6.0              # сколько мс за кадр можно тратить на достройку видимых чанков
 PREFETCH_MS = 2.0           # и на предзагрузку кольца за краем экрана
 PREFETCH_RING = 1
-WIDE_PREFETCH_MS = 3.0      # бюджет мс за кадр на достройку «окна максимального отдаления»
+WIDE_PREFETCH_MS = 6.0      # бюджет мс за кадр на достройку «окна максимального отдаления»
+ANCHOR_SCALE = 2.0        # окно вокруг игрока
 FALLBACK_COLOR = (102, 148, 74)   # средняя трава: показывается на месте чанка, который не успели построить
 FLAT_SPAN_PX = 40.0         # чанк мельче этого на экране: земля одной заливкой (дальний зум редактора)
 
@@ -27,10 +29,15 @@ class GroundRenderer:
         self._scaled_cache = LRUCache()
         self._wide_key = None             # окно, для которого уже проверяли чанки
         self._wide_done = False           # все чанки этого окна уже в кэше
+        self.anchor = None                # точка (игрок), вокруг которой земля всегда готова
 
     def set_zoom(self):
         """Зум сменился: масштабированные чанки устарели, базовые остаются."""
         self._scaled_cache.clear()
+
+    def set_anchor(self, x, y):
+        """Якорь."""
+        self.anchor = (x, y)
 
     # ==========================================
     # КАДР
@@ -72,24 +79,21 @@ class GroundRenderer:
             screen.blit(tile, (round(cx * span) - left, round(cy * span) - top))
 
         if self.wide:
-            ring = self._prefetch_wide(camera, screen.get_size())
-            keep = ring                                    # окно уже включает видимые чанки
+            total = self._prefetch_wide(camera, screen.get_size())
+            limit = max(MIN_CACHED_CHUNKS, total + 12)
+            if len(self._chunk_cache) > limit:
+                self._chunk_cache.trim(limit, keep=self._wide_coords(camera, screen.get_size()))
         else:
             ring = self._prefetch(cx0, cx1, cy0, cy1)
-            keep = len(coords) + ring
-        self._chunk_cache.trim(max(MIN_CACHED_CHUNKS, keep + 12))
+            self._chunk_cache.trim(max(MIN_CACHED_CHUNKS, len(coords) + ring + 12))
         self._scaled_cache.trim(max(40, len(coords) + 12))
 
     def preload_iter(self, camera, size):
         """Строит чанки по одному."""
         if self.wide:
-            rng = self._wide_range(camera, size)
-            if rng is None:
+            coords = self._missing_coords(self._wide_ranges(camera, size))
+            if not coords:
                 return
-            x0, x1, y0, y1 = rng
-            mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-            coords = sorted(((cx, cy) for cy in range(y0, y1 + 1) for cx in range(x0, x1 + 1)),
-                            key=lambda c: (c[0] - mx) ** 2 + (c[1] - my) ** 2)
         else:
             rng = self._visible_range(camera, size)
             if rng is None:
@@ -154,47 +158,79 @@ class GroundRenderer:
                 self._get_chunk(cx, cy)
         return count
 
-    def _wide_range(self, camera, size):
-        """(cx0, cx1, cy0, cy1) чанков, видимых при самом далёком зуме вокруг центра камеры
-        (плюс кольцо), обрезанных по миру. None, если смотреть не на что."""
-        # ниже порога FLAT_SPAN_PX земля рисуется одной заливкой, строить её незачем
+    def _wide_range(self, camera, size, center=None, scale=1.0):
+        """(cx0, cx1, cy0, cy1) чанков, видимых при самом далёком зуме вокруг center."""
         zmin = max(camera.zoom_min, FLAT_SPAN_PX / CHUNK_SIZE)
         span = CHUNK_SIZE * zmin
         w, h = size
-        left = camera.x * zmin - w / 2.0
-        top = camera.y * zmin - h / 2.0
+        px, py = (camera.x, camera.y) if center is None else center
+        left = px * zmin - w * scale / 2.0
+        top = py * zmin - h * scale / 2.0
         lx0, lx1, ly0, ly1 = self._chunk_limits()
         cx0 = max(math.floor(left / span) - PREFETCH_RING, lx0)
-        cx1 = min(math.floor((left + w - 1) / span) + PREFETCH_RING, lx1)
+        cx1 = min(math.floor((left + w * scale - 1) / span) + PREFETCH_RING, lx1)
         cy0 = max(math.floor(top / span) - PREFETCH_RING, ly0)
-        cy1 = min(math.floor((top + h - 1) / span) + PREFETCH_RING, ly1)
+        cy1 = min(math.floor((top + h * scale - 1) / span) + PREFETCH_RING, ly1)
         if cx0 > cx1 or cy0 > cy1:
             return None
         return cx0, cx1, cy0, cy1
 
     def _prefetch_wide(self, camera, size):
-        """Достраивает окно максимального отдаления в рамках WIDE_PREFETCH_MS, ближние чанки первыми."""
-        rng = self._wide_range(camera, size)
-        if rng is None:
+        """Достраивает окна максимального отдаления в рамках WIDE_PREFETCH_MS."""
+        ranges = self._wide_ranges(camera, size)
+        if not ranges:
             return 0
-        x0, x1, y0, y1 = rng
-        total = (x1 - x0 + 1) * (y1 - y0 + 1)
-        if rng == self._wide_key and self._wide_done:
+        total = sum((x1 - x0 + 1) * (y1 - y0 + 1) for x0, x1, y0, y1 in ranges)
+        key = tuple(ranges)
+        if key == self._wide_key and self._wide_done:
             return total
-        cache = self._chunk_cache
-        missing = [(cx, cy) for cy in range(y0, y1 + 1) for cx in range(x0, x1 + 1)
-                   if cache.get((cx, cy)) is None]
-        self._wide_key = rng
+        missing = self._missing_coords(ranges)
+        self._wide_key = key
         self._wide_done = not missing
         if missing:
-            mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-            missing.sort(key=lambda c: (c[0] - mx) ** 2 + (c[1] - my) ** 2)
             deadline = time.perf_counter() + WIDE_PREFETCH_MS / 1000.0
             for c in missing:
                 if time.perf_counter() >= deadline:
                     break
                 self._get_chunk(*c)
         return total
+
+    def _wide_ranges(self, camera, size):
+        """Окна, которые должны быть готовы: вокруг камеры (первым) и вокруг якоря (с запасом)."""
+        out = []
+        cam = self._wide_range(camera, size)
+        if cam is not None:
+            out.append(cam)
+        if self.anchor is not None:
+            anc = self._wide_range(camera, size, self.anchor, ANCHOR_SCALE)
+            if anc is not None and anc != cam:
+                out.append(anc)
+        return out
+
+    @staticmethod
+    def _range_coords(rng):
+        x0, x1, y0, y1 = rng
+        return itertools.product(range(x0, x1 + 1), range(y0, y1 + 1))
+
+    def _wide_coords(self, camera, size):
+        """Все чанки обоих окон: их нельзя вытеснять из кэша."""
+        keep = set()
+        for rng in self._wide_ranges(camera, size):
+            keep.update(self._range_coords(rng))
+        return keep
+
+    def _missing_coords(self, ranges):
+        """Ненарисованные чанки окон: окна по порядку, внутри окна от центра к краям."""
+        cache = self._chunk_cache
+        seen, out = set(), []
+        for rng in ranges:
+            x0, x1, y0, y1 = rng
+            mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+            part = [c for c in self._range_coords(rng) if c not in cache and c not in seen]
+            part.sort(key=lambda c: (c[0] - mx) ** 2 + (c[1] - my) ** 2)
+            seen.update(part)
+            out += part
+        return out
 
     def _get_scaled_chunk(self, cx, cy, base, size):
         key = (cx, cy)

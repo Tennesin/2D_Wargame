@@ -59,6 +59,10 @@ class Renderer:
         for renderer in self.vehicle_renderers.values():
             renderer.set_view_zoom(self._ppm, moving)
 
+    def set_anchor(self, x, y):
+        """Якорь прогрузки земли (игрок)."""
+        self.ground_renderer.set_anchor(x, y)
+
     def preload_iter(self, camera):
         """Земля (70% работы) и вода (30%) по кусочкам: доля готовности 0..1."""
         size = (camera.view_w, camera.view_h)

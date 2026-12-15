@@ -34,8 +34,7 @@ class PlayScene(Scene):
         self._finished = False
 
     def load(self):
-        """Генератор загрузки для LoadingScene (правила yield см. в game/scenes/loading.py).
-        В конце возвращает саму сцену."""
+        """Генератор загрузки для LoadingScene."""
         session = self.session
 
         yield 0.0, texts.LOADING_MAP
@@ -58,6 +57,7 @@ class PlayScene(Scene):
         self.notifier = Notifier(tank)
         self.match = Match(self.map_data, tank, self.camera, self.input, self.notifier,
                            make_rules(session), session.settings, on_exit=self._leave)
+        self.camera.center_on(*tank.hull_obb()[:2])
         self.upgrade_link = UpgradeLink(self.upgrade_bar, self.match.loot)
         self.panel_link = TankPanelLink(self.tank_panel, tank, self.match.modes)
 
@@ -65,6 +65,7 @@ class PlayScene(Scene):
         self.view = PlayView(WorldGenerator(self.seed), self._clock, self.match,
                              self.ammo_bar, self.upgrade_bar, self.tank_panel,
                              self.notifier, session.settings)
+        self.view.renderer.set_anchor(tank.x, tank.y)
         for part in self.view.renderer.preload_iter(self.camera):
             yield 0.60 + 0.40 * part
         return self

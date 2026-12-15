@@ -29,14 +29,31 @@ class LRUCache:
             self.put(key, value)
         return value
 
-    def trim(self, limit=None):
-        """Выбросить самые старые записи, пока их больше limit (по умолчанию self.limit)."""
+    def trim(self, limit=None, keep=None):
+        """Выбросить самые старые записи, пока их больше limit."""
         if limit is None:
             limit = self.limit
         if limit is None:
             return
-        while len(self._data) > limit:
-            self._data.popitem(last=False)
+        if keep is None:
+            while len(self._data) > limit:
+                self._data.popitem(last=False)
+            return
+        excess = len(self._data) - limit
+        if excess <= 0:
+            return
+        victims = []
+        for key in self._data:                 # от старых к новым
+            if key not in keep:
+                victims.append(key)
+                if len(victims) >= excess:
+                    break
+        for key in victims:
+            del self._data[key]
+
+    def __contains__(self, key):
+        """Есть ли запись (без обновления «свежести»)."""
+        return key in self._data
 
     def clear(self):
         self._data.clear()
