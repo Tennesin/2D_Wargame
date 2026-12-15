@@ -25,7 +25,8 @@ class PlayView:
         ctx = match.ctx
         self.renderer = Renderer(world, ctx, wide=True)
         self.loot_view = LootView(match.loot)
-        self.markers = BotMarkers(match.fleet, match.camera)
+        self.markers = BotMarkers(match.fleet, match.camera,
+                                  focus=lambda: match.spectator.target or match.player)
         self.stun_indicator = StunIndicator(match.fleet, match.camera)
         self.warning = SpawnWarning(match.spawner, match.camera) if match.spawner is not None else None
         self.remains_pointers = RemainsPointers(match.loot, match.camera)
@@ -34,7 +35,7 @@ class PlayView:
                                   world=world, seed=match.seed, input_handler=match.input,
                                   modes=match.modes, spawner=match.spawner, loot=match.loot,
                                   ram=match.ram, show_fps=settings.show_fps)
-        self.hud = HudOverlay(TankHud(), match.player)
+        self.hud = HudOverlay(TankHud(), match.player, match.spectator)
         self.round_overlay = RoundOverlay(match.spawner, match.player) if match.spawner is not None else None
         self.inspector = HoverInspector(ctx, match.input, match.modes)
 
@@ -46,7 +47,11 @@ class PlayView:
         m = self.match
         mouse = m.input.mouse_pos
         alive = m.player.alive
-        self.renderer.set_anchor(m.player.x, m.player.y)
+        points = m.spectator.preload_points()
+        if points:
+            self.renderer.set_anchors(points)
+        else:
+            self.renderer.set_anchor(m.player.x, m.player.y)
 
         self.renderer.draw(screen, m.camera, aim=m.combat.aim_info(),
                            ground_layer=self.loot_view.draw_ground)

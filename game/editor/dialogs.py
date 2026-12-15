@@ -17,6 +17,8 @@ GAP = 12
 DIM_ALPHA = 150
 
 class Dialog:
+    persistent = True
+
     def __init__(self):
         self.active = False
         self.title = ""

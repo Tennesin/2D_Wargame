@@ -29,6 +29,8 @@ class Action(Enum):
     UNDO = auto()
     REDO = auto()
     MIRROR = auto()
+    SPECTATE_PREV = auto()
+    SPECTATE_NEXT = auto()
 
 class MouseOwner(Enum):
     """Кому сейчас принадлежит нажатая кнопка мыши (до её отпускания)."""
@@ -69,6 +71,8 @@ PRESS_KEYMAP = {
     Action.UNDO:            (pygame.K_z,),
     Action.REDO:            (pygame.K_y,),
     Action.MIRROR:          (pygame.K_m,),
+    Action.SPECTATE_PREV:   (pygame.K_LEFT,),
+    Action.SPECTATE_NEXT:   (pygame.K_RIGHT,),
 }
 
 # Обратная таблица для быстрого поиска по событию KEYDOWN: клавиша -> действие

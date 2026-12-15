@@ -14,6 +14,7 @@ from .control.clicks import ClickRouter
 from .control.hits import CombatController
 from .control.player import TankController
 from .control.ram import RamController
+from .control.spectator import SpectatorController
 from ..editor.mapio import load_walls
 from .loot.controller import LootController
 
@@ -32,6 +33,7 @@ class Match:
         self.walls = WallManager()
         self._load_walls(map_data)
         self.fleet = Fleet(player)
+        self.spectator = SpectatorController(self.fleet, input_handler)
         self.stats = MatchStats(player)
         self.ctx = GameContext(
             camera=camera, terrain=self.terrain, walls=self.walls, fleet=self.fleet,
@@ -95,7 +97,11 @@ class Match:
         self.rules.update(dt)
         self.bot_ctrl.update(dt)
         self.ram.update(dt)
-        self.camera_ctrl.follow(self.player)
+        self.spectator.update(dt)
+        if self.spectator.active:
+            self.camera_ctrl.follow_spectate(self.spectator.target)
+        else:
+            self.camera_ctrl.follow(self.player)
         self.combat.update(dt)
         self.loot.update(dt)
 

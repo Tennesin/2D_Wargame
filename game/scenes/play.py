@@ -4,8 +4,8 @@
 import pygame
 
 from engine import PLAYER_TEAM, WORLD
-from inputs import InputHandler, AMMO_HOTKEYS, key_label
-from ui import AmmoBar, UpgradeBar, TankPanel, SILHOUETTE_BOX
+from inputs import InputHandler, AMMO_HOTKEYS, key_label, Action
+from ui import AmmoBar, UpgradeBar, TankPanel, SILHOUETTE_BOX, DELETE_BUTTON_COLORS
 from vehicles import make_vehicle, AMMO_TYPES, RENDERERS, build_silhouette
 from world import Camera, WorldGenerator
 
@@ -16,6 +16,7 @@ from ..hud.tank_panel_link import TankPanelLink
 from ..match.match import Match
 from ..match.rules import make_rules
 from ..view.play_view import PlayView
+from ..editor import Dialog
 from .base import Scene
 
 class PlayScene(Scene):
@@ -23,8 +24,7 @@ class PlayScene(Scene):
     FREE_BACKGROUND = True
 
     def __init__(self, seed, clock, session, on_result, on_quit):
-        """session: настройки танка и выбранная карта. seed: принудительный сид (только для случайной карты).
-        on_result(stats): показать итоги боя. Сцена готова к update/draw только после load()."""
+        """session: настройки танка и выбранная карта."""
         self._forced_seed = seed
         self._clock = clock
         self.session = session
@@ -32,6 +32,7 @@ class PlayScene(Scene):
         self._on_result = on_result
         self.career = session.career
         self._finished = False
+        self.pause = Dialog()
 
     def load(self):
         """Генератор загрузки для LoadingScene."""
@@ -53,7 +54,7 @@ class PlayScene(Scene):
         self.tank_panel = TankPanel()
         renderer = RENDERERS[session.kind]()
         self.tank_panel.set_silhouette(build_silhouette(renderer, tank, SILHOUETTE_BOX))
-        self.input = InputHandler([self.upgrade_bar, self.tank_panel, self.ammo_bar])
+        self.input = InputHandler([self.pause, self.upgrade_bar, self.tank_panel, self.ammo_bar])
         self.notifier = Notifier(tank)
         self.match = Match(self.map_data, tank, self.camera, self.input, self.notifier,
                            make_rules(session), session.settings, on_exit=self._leave)
@@ -79,6 +80,19 @@ class PlayScene(Scene):
         stats.stop()
         stats.new_records = self.career.add_match(stats)
 
+    def _on_escape(self):
+        """Esc: открыть окно подтверждения."""
+        m = self.match
+        self.input.pop_world_clicks()                 # клики этого кадра не должны сработать после паузы
+        if not m.player.alive and m.spectator.count == 0:
+            self._leave()                             # смотреть не на что: сразу итоги боя
+            return
+        self.pause.open(
+            texts.PAUSE_TITLE, texts.PAUSE_ASK,
+            [(texts.PAUSE_YES, self._leave, DELETE_BUTTON_COLORS, False),
+             (texts.PAUSE_NO, None, None, False)],    # последняя кнопка = «Отмена»: на неё нажимает Esc
+            default=1)                                # Enter нажимает «Нет», чтобы не выйти случайно
+
     def _leave(self):
         """Выход из партии (Esc): сначала итог, потом экран «Итоги боя»."""
         self._finish_match()
@@ -98,6 +112,12 @@ class PlayScene(Scene):
         self.ammo_bar.update(size)
         self.upgrade_bar.update(size)
         self.tank_panel.update(size)
+
+        if self.pause.active:                  # пауза
+            return
+        if self.input.was_pressed(Action.CANCEL):
+            self._on_escape()
+            return                             # в этом кадре матч не обновляем
         if self.match.player.alive:
             self.view.handle_hotkeys()
 
@@ -110,3 +130,4 @@ class PlayScene(Scene):
 
     def draw(self, screen):
         self.view.draw(screen)
+        self.pause.draw(screen, self.input.mouse_pos)

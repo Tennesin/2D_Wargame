@@ -19,9 +19,10 @@ BAR_BG = (30, 33, 40)
 BAR_BORDER = (10, 20, 50)
 
 class BotMarkers:
-    def __init__(self, fleet, camera):
+    def __init__(self, fleet, camera, focus=None):
         self.fleet = fleet
         self.camera = camera
+        self.focus = focus
 
     def draw(self, screen):
         if not BOT_MARKERS_ENABLED:
@@ -30,7 +31,7 @@ class BotMarkers:
         cx, cy = w / 2.0, h / 2.0
         hx, hy = cx - EDGE_INSET, cy - EDGE_INSET
         zoom = self.camera.zoom
-        player = self.fleet.player
+        player = self.focus() if self.focus is not None else self.fleet.player
 
         for bot in self.fleet.bots:
             t = bot.tank

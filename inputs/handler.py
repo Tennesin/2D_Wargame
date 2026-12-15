@@ -55,9 +55,9 @@ class InputHandler:
         self._owner_button = 0
 
     def detach_ui(self):
-        """Отключить слои интерфейса: они больше не получают события и не перехватывают курсор."""
-        self.release_mouse()               # сначала бросаем ползунок, стрельбу, вращение
-        self.ui_layers.clear()
+        """Отключить слои интерфейса, кроме постоянных (persistent): они продолжают получать события."""
+        self.release_mouse()
+        self.ui_layers[:] = [l for l in self.ui_layers if getattr(l, "persistent", False)]
 
     @property
     def pointer_in_world(self):

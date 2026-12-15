@@ -63,6 +63,10 @@ class Renderer:
         """Якорь прогрузки земли (игрок)."""
         self.ground_renderer.set_anchor(x, y)
 
+    def set_anchors(self, points):
+        """Несколько якорей прогрузки земли (союзники при наблюдении)."""
+        self.ground_renderer.set_anchors(points)
+
     def preload_iter(self, camera):
         """Земля (70% работы) и вода (30%) по кусочкам: доля готовности 0..1."""
         size = (camera.view_w, camera.view_h)

@@ -50,6 +50,11 @@ class CameraController:
         z = self.camera.zoom
         self.camera.center_on(hx + ox + sx / z, hy + oy + sy / z)
 
+    def follow_spectate(self, tank):
+        """Режим наблюдателя: камера ровно на корпусе чужой техники."""
+        hx, hy = tank.hull_obb()[:2]
+        self.camera.center_on(hx, hy)
+
     def add_shake(self, amount):
         """Толчок камеры: amount 0..1. Не складывается, берётся сильнейший."""
         self._shake = min(1.0, max(self._shake, amount))

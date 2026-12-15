@@ -17,7 +17,9 @@ BUILD_MS = 6.0              # сколько мс за кадр можно тр�
 PREFETCH_MS = 2.0           # и на предзагрузку кольца за краем экрана
 PREFETCH_RING = 1
 WIDE_PREFETCH_MS = 6.0      # бюджет мс за кадр на достройку «окна максимального отдаления»
-ANCHOR_SCALE = 2.0        # окно вокруг игрока
+ANCHOR_SCALE = 2.0          # окно вокруг игрока
+SPECTATE_SCALE = 1.0        # окно вокруг каждого союзника (камера наблюдателя не смещается к курсору)
+SPECTATE_PREFETCH_MS = 12.0 # бюджет мс за кадр на достройку, пока игрок наблюдает
 FALLBACK_COLOR = (102, 148, 74)   # средняя трава: показывается на месте чанка, который не успели построить
 FLAT_SPAN_PX = 40.0         # чанк мельче этого на экране: земля одной заливкой (дальний зум редактора)
 
@@ -29,15 +31,22 @@ class GroundRenderer:
         self._scaled_cache = LRUCache()
         self._wide_key = None             # окно, для которого уже проверяли чанки
         self._wide_done = False           # все чанки этого окна уже в кэше
-        self.anchor = None                # точка (игрок), вокруг которой земля всегда готова
+        self.anchors = []                 # [(x, y, масштаб окна)]
+        self.wide_budget_ms = WIDE_PREFETCH_MS
 
     def set_zoom(self):
         """Зум сменился: масштабированные чанки устарели, базовые остаются."""
         self._scaled_cache.clear()
 
     def set_anchor(self, x, y):
-        """Якорь."""
-        self.anchor = (x, y)
+        """Один якорь (игрок): окно с запасом на смещение камеры к курсору."""
+        self.anchors = [(x, y, ANCHOR_SCALE)]
+        self.wide_budget_ms = WIDE_PREFETCH_MS
+
+    def set_anchors(self, points):
+        """Несколько якорей (союзники при наблюдении): у каждого своё окно, достройка идёт быстрее."""
+        self.anchors = [(x, y, SPECTATE_SCALE) for x, y in points]
+        self.wide_budget_ms = SPECTATE_PREFETCH_MS
 
     # ==========================================
     # КАДР
@@ -188,7 +197,7 @@ class GroundRenderer:
         self._wide_key = key
         self._wide_done = not missing
         if missing:
-            deadline = time.perf_counter() + WIDE_PREFETCH_MS / 1000.0
+            deadline = time.perf_counter() + self.wide_budget_ms / 1000.0
             for c in missing:
                 if time.perf_counter() >= deadline:
                     break
@@ -196,15 +205,15 @@ class GroundRenderer:
         return total
 
     def _wide_ranges(self, camera, size):
-        """Окна, которые должны быть готовы: вокруг камеры (первым) и вокруг якоря (с запасом)."""
+        """Окна, которые должны быть готовы: вокруг камеры (первым) и вокруг каждого якоря."""
         out = []
         cam = self._wide_range(camera, size)
         if cam is not None:
             out.append(cam)
-        if self.anchor is not None:
-            anc = self._wide_range(camera, size, self.anchor, ANCHOR_SCALE)
-            if anc is not None and anc != cam:
-                out.append(anc)
+        for ax, ay, scale in self.anchors:
+            rng = self._wide_range(camera, size, (ax, ay), scale)
+            if rng is not None and rng not in out:
+                out.append(rng)
         return out
 
     @staticmethod
