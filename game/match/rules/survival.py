@@ -1,0 +1,33 @@
+"""game/match/rules/survival.py — выживание: игрок в центре, группы ботов приходят раундами."""
+from world import SpawnFinder
+from ...state.modes import MODE_SURVIVAL
+from ..rounds.spawner import BotSpawner
+from .base import GameRules
+
+PLAYER_SEARCH_M = 40.0       # в каком радиусе от центра ищем место для танка игрока
+
+class SurvivalRules(GameRules):
+    key = MODE_SURVIVAL
+
+    def __init__(self, prefs):
+        self.prefs = prefs
+
+    def setup(self, match):
+        self._place_player(match)
+        finder = SpawnFinder(match.terrain, blockers=[match.walls.blocks_obb, match.fleet.blocks_obb])
+        self.spawner = BotSpawner(match.fleet, finder, match.camera, match.seed,
+                                  self.prefs, match.ctx.settings)
+        self.spawner.on_round_finished = match.stats.on_round_finished
+        match.fleet.on_removed = match.loot.on_bots_removed
+
+    @staticmethod
+    def _place_player(match):
+        """Игрок стартует в центре карты; если там занято (ручная карта), ищем ближайшее свободное место."""
+        player = match.player
+        finder = SpawnFinder(match.terrain, blockers=[match.walls.blocks_obb])
+        spot = finder.find_near(player, 0.0, 0.0, PLAYER_SEARCH_M, heading=0.0)
+        if spot is not None:
+            player.place_at(spot)
+
+    def update(self, dt):
+        self.spawner.update(dt)

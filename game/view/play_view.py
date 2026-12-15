@@ -27,7 +27,7 @@ class PlayView:
         self.loot_view = LootView(match.loot)
         self.markers = BotMarkers(match.fleet, match.camera)
         self.stun_indicator = StunIndicator(match.fleet, match.camera)
-        self.warning = SpawnWarning(match.spawner, match.camera)
+        self.warning = SpawnWarning(match.spawner, match.camera) if match.spawner is not None else None
         self.remains_pointers = RemainsPointers(match.loot, match.camera)
         self.artillery_warning = ArtilleryWarning(ctx.effects, match.camera)
         self.debug = DebugOverlay(clock=clock, ctx=ctx, camera_ctrl=match.camera_ctrl, tank=match.player,
@@ -35,7 +35,7 @@ class PlayView:
                                   modes=match.modes, spawner=match.spawner, loot=match.loot,
                                   ram=match.ram, show_fps=settings.show_fps)
         self.hud = HudOverlay(TankHud(), match.player)
-        self.round_overlay = RoundOverlay(match.spawner, match.player)
+        self.round_overlay = RoundOverlay(match.spawner, match.player) if match.spawner is not None else None
         self.inspector = HoverInspector(ctx, match.input, match.modes)
 
     def handle_hotkeys(self):
@@ -51,7 +51,8 @@ class PlayView:
                            ground_layer=self.loot_view.draw_ground)
         self.markers.draw(screen)
         self.stun_indicator.draw(screen)
-        self.warning.draw(screen)
+        if self.warning is not None:
+            self.warning.draw(screen)
         self.remains_pointers.draw(screen)
         self.artillery_warning.draw(screen)
         if alive:
@@ -60,6 +61,7 @@ class PlayView:
             self.tank_panel.draw(screen, mouse)
         self.debug.draw(screen)
         self.hud.draw(screen)
-        self.round_overlay.draw(screen)
+        if self.round_overlay is not None:
+            self.round_overlay.draw(screen)
         self.inspector.draw(screen)
         self.notifier.draw(screen, m.camera)

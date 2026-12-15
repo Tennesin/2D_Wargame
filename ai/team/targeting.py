@@ -19,7 +19,7 @@ class TargetSelector:
     def pick(self, dt, bot, enemies, ctx):
         """Цель бота или None. Состояние хранится в самом Bot."""
         current = bot.target if bot.target in enemies else None
-        bot.retarget_in -= dt
+        bot.retarget_in = max(0.0, bot.retarget_in - dt)
         if current is not None and (bot.retarget_in > 0.0 or len(enemies) == 1):
             return current
         if not enemies:

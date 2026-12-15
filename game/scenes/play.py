@@ -14,6 +14,7 @@ from ..hud.notifications import Notifier
 from ..hud.upgrade_link import UpgradeLink
 from ..hud.tank_panel_link import TankPanelLink
 from ..match.match import Match
+from ..match.rules import make_rules
 from ..view.play_view import PlayView
 from .base import Scene
 
@@ -56,7 +57,7 @@ class PlayScene(Scene):
         self.input = InputHandler([self.upgrade_bar, self.tank_panel, self.ammo_bar])
         self.notifier = Notifier(tank)
         self.match = Match(self.map_data, tank, self.camera, self.input, self.notifier,
-                           session.prefs, session.settings, on_exit=self._leave)
+                           make_rules(session), session.settings, on_exit=self._leave)
         self.upgrade_link = UpgradeLink(self.upgrade_bar, self.match.loot)
         self.panel_link = TankPanelLink(self.tank_panel, tank, self.match.modes)
 
@@ -102,8 +103,8 @@ class PlayScene(Scene):
         self.match.update(dt, size)
         self.upgrade_link.update()
         self.panel_link.update()
-        if not self.match.player.alive:
-            self._finish_match()                         # игрок погиб: итог записываем сразу, не дожидаясь Esc
+        if self.match.is_over:
+            self._finish_match()
         self.notifier.update(dt)
 
     def draw(self, screen):

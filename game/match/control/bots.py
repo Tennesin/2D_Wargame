@@ -2,7 +2,7 @@
 from ai import PlanBudget, TerrainNavCache, BotContext, HazardBoard, Squad, TargetSelector
 from engine import VehicleCommand
 
-PLANS_PER_FRAME = 1          # сколько путей A* можно построить за кадр на всех ботов
+PLANS_PER_FRAME = 2          # сколько путей A* можно построить за кадр на всех ботов
 
 class BotController:
     def __init__(self, game_ctx):

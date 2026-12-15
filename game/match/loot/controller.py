@@ -31,9 +31,9 @@ class LootController:
 
     # ---------- события ----------
     def on_bots_removed(self, bots):
+        """Колбэк Fleet.on_removed: что оставляют после себя погибшие боты."""
         team = self.fleet.player.team
         bots = [b for b in bots if b.tank.team is not team]
-        """Колбэк Fleet.on_removed: что оставляют после себя погибшие боты."""
         for bot in bots:
             key = archetype_key(bot.tank)
             if key is None:

@@ -1,5 +1,5 @@
 """ai/roster/archetypes.py — архетипы: профиль сборки + доктрина поведения."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from engine import VehicleKind
 from vehicles import TANK_PARAMS, NOSE_FLAT, NOSE_PIKE, SPG_PARAMS
 
@@ -146,3 +146,9 @@ ARCHETYPES = {"universal": UNIVERSAL, "bunker": BUNKER,
               "destroyer": DESTROYER, "scout": SCOUT,
               "assault": ASSAULT, "sniper": SNIPER,
               "artillery": ARTILLERY}
+
+MIRROR_COLOR = (90, 110, 230)    # цвет вражеской копии танка игрока
+
+def mirror_archetype(kind, color):
+    """Доктрина для копии танка игрока."""
+    return replace(UNIVERSAL, name="Копия", color=color, kind=kind)

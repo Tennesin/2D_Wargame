@@ -1,5 +1,8 @@
 """ai — боты: архетипы, подбор сборки, мозг. Не знает про окно и про пакет game."""
-from .roster.archetypes import Archetype, Skill, DEFAULT_SKILL, UNIVERSAL, ARCHETYPES
+from .roster.archetypes import (
+    Archetype, Skill, DEFAULT_SKILL, UNIVERSAL,
+    ARCHETYPES, MIRROR_COLOR, mirror_archetype
+)
 from .roster.loadout import fit_loadout
 from .brain import BotBrain
 from .artillery_brain import ArtilleryBrain
@@ -16,4 +19,4 @@ __all__ = ["Archetype", "Skill", "DEFAULT_SKILL", "UNIVERSAL", "ARCHETYPES",
            "fit_loadout", "BotBrain", "ArtilleryBrain", "make_brain", "Bot",
            "threat_profile", "counter_multipliers", "HazardBoard",
            "PlanBudget", "TerrainNavCache", "BotContext", "Squad",
-           "TargetSelector"]
+           "TargetSelector", "MIRROR_COLOR", "mirror_archetype"]

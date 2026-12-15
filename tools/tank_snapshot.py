@@ -11,7 +11,7 @@ import os
 import sys
 from collections import Counter
 
-from engine import PX_PER_M, Team, point_in_convex
+from engine import PX_PER_M, point_in_convex
 from vehicles.chassis.params import TRACK_LINK_M
 from vehicles.gun.params import BARREL_LEN_STEP_M, BARREL_THICK_STEP_M, BARREL_HIDDEN_M
 from vehicles.chassis.hulls import ArmorPlate
@@ -217,7 +217,7 @@ def _run_builders(renderer, vehicle, rec):
     spec = vehicle.spec
     look = spec.LOOK
     team = vehicle.team_color
-    paint = None if vehicle.team is Team.PLAYER else team
+    paint = vehicle.paint
     bl, bt = _barrel_steps(spec)
     steps = [("GEAR", lambda: renderer._build_gear(spec, False, False)),
              ("HULL", lambda: renderer._build_hull(paint, look, spec))]

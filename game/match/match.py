@@ -1,10 +1,8 @@
-"""game/match/match.py — одна партия: мир, техника, режимы, контроллеры и порядок кадра.
-Ничего не рисует и про интерфейс (панели, кнопки) не знает: всё нужное приходит снаружи.
-notifier — приёмник сообщений о бое (его показывает hud, а партия только вызывает его методы)."""
+"""game/match/match.py — одна партия: мир, техника, режимы, контроллеры и порядок кадра."""
 from combat import EffectsSystem, TargetSet
 from inputs import Action
 from structures import WallManager
-from world import TerrainMap, SpawnFinder, WorldBoundary
+from world import TerrainMap, WorldBoundary
 
 from .context import GameContext
 from ..state.stats import MatchStats
@@ -16,18 +14,16 @@ from .control.clicks import ClickRouter
 from .control.hits import CombatController
 from .control.player import TankController
 from .control.ram import RamController
-from .rounds.spawner import BotSpawner
 from ..editor.mapio import load_walls
 from .loot.controller import LootController
 
-PLAYER_SEARCH_M = 40.0       # в каком радиусе от центра ищем место для танка игрока
-
 class Match:
-    def __init__(self, map_data, player, camera, input_handler, notifier, prefs, settings, on_exit):
+    def __init__(self, map_data, player, camera, input_handler, notifier, rules, settings, on_exit):
         self.map_data = map_data
         self.seed = map_data.seed
         self.camera = camera
         self.input = input_handler
+        self.rules = rules
         self._on_exit = on_exit
         self._death_handled = False
 
@@ -36,7 +32,6 @@ class Match:
         self.walls = WallManager()
         self._load_walls(map_data)
         self.fleet = Fleet(player)
-        self._place_player(player)
         self.stats = MatchStats(player)
         self.ctx = GameContext(
             camera=camera, terrain=self.terrain, walls=self.walls, fleet=self.fleet,
@@ -54,30 +49,31 @@ class Match:
         self.clicks = ClickRouter(input_handler, self.camera_ctrl, self.modes)
 
         # --- боты ---
-        finder = SpawnFinder(self.terrain, blockers=[self.walls.blocks_obb, self.fleet.blocks_obb])
-        self.spawner = BotSpawner(self.fleet, finder, camera, self.seed, prefs, settings)
         self.bot_ctrl = BotController(self.ctx)
         self.ram = RamController(self.ctx)
         self.ram.on_shake = self.camera_ctrl.add_shake
         self.loot = LootController(self.ctx, input_handler)
-        self.spawner.on_round_finished = self.stats.on_round_finished
         self.fleet.on_destroyed = self.stats.on_enemy_destroyed
-        self.fleet.on_removed = self.loot.on_bots_removed
+
+        self.rules.setup(self)                      # расстановка и привязка колбэков режима
 
     def _load_walls(self, map_data):
         """Стены карты становятся обычными разрушаемыми стенами."""
         load_walls(map_data, self.walls)
 
-    def _place_player(self, player):
-        """Игрок стартует в центре карты; если там занято (ручная карта), ищем ближайшее свободное место."""
-        finder = SpawnFinder(self.terrain, blockers=[self.walls.blocks_obb])
-        spot = finder.find_near(player, 0.0, 0.0, PLAYER_SEARCH_M, heading=0.0)
-        if spot is not None:
-            player.place_at(spot)
-
     @property
     def player(self):
         return self.fleet.player
+
+    @property
+    def spawner(self):
+        """Спавнер раундов (есть только у режимов с раундами, иначе None)."""
+        return self.rules.spawner
+
+    @property
+    def is_over(self):
+        """Партия окончена: игрок погиб или режим объявил исход."""
+        return not self.player.alive or self.rules.outcome is not None
 
     def update(self, dt, size):
         """Один кадр партии. size — актуальный размер окна (нужен камере)."""
@@ -96,7 +92,7 @@ class Match:
         else:
             self._handle_dead_input()
 
-        self.spawner.update(dt)
+        self.rules.update(dt)
         self.bot_ctrl.update(dt)
         self.ram.update(dt)
         self.camera_ctrl.follow(self.player)

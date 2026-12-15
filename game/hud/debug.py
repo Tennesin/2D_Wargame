@@ -18,8 +18,8 @@ class DebugOverlay:
     COL_GAP = 16
     BOTTOM_GAP = 8
 
-    def __init__(self, *, clock, ctx, camera_ctrl, tank, world, seed, input_handler, modes, spawner,
-                 loot=None, ram=None, show_fps=False):
+    def __init__(self, *, clock, ctx, camera_ctrl, tank, world, seed, input_handler,
+                 modes, loot=None, ram=None, show_fps=False, spawner=None):
         self.clock = clock
         self.camera = ctx.camera
         self.camera_ctrl = camera_ctrl
@@ -91,11 +91,7 @@ class DebugOverlay:
             f"Upgrades: {self._upgrades()}",
             f"Bot hulls: {self._bot_hulls()}",
             f"Arty: {self._arty_status()}  shells in flight {len(self.effects.artillery_shells)}",
-            f"Round {self.spawner.round} {self.spawner.phase.name}  left {self.spawner.time_left:.0f}s  "
-            f"bots {len(self.fleet.bots)}  spawned {self.spawner.spawned}",
-            f"Fit: {self.spawner.fit_info}",
-            f"Threat: " + "  ".join(f"{name} {v:.2f}" for name, v in self.spawner.profile.items()),
-        ] + self._mult_lines() + self._ram_lines()
+        ] + self._round_lines() + self._ram_lines()
 
     def draw(self, screen):
         if self.visible:
@@ -160,6 +156,21 @@ class DebugOverlay:
         if items[half:]:
             lines.append(" ".join(items[half:]))
         return lines
+
+    def _round_lines(self):
+        """Строки про раунды (выживание) или про состав команд (режимы без раундов)."""
+        sp = self.spawner
+        if sp is None:
+            mine = len(self.fleet.team_vehicles(self.tank.team))
+            foes = len(self.fleet.enemies_of(self.tank))
+            return [f"Teams: свои {mine}  враги {foes}  ботов {len(self.fleet.bots)}"]
+        lines = [
+            f"Round {sp.round} {sp.phase.name}  left {sp.time_left:.0f}s  "
+            f"bots {len(self.fleet.bots)}  spawned {sp.spawned}",
+            f"Fit: {sp.fit_info}",
+            "Threat: " + "  ".join(f"{name} {v:.2f}" for name, v in sp.profile.items()),
+        ]
+        return lines + self._mult_lines()
 
     def _ram_lines(self):
         """Последний удар танков: сближение, импульсы, изменения скорости и вращения, урон."""

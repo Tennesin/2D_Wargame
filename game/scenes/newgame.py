@@ -7,13 +7,16 @@ import pygame
 
 from ai import ARCHETYPES
 from engine import PX_PER_M, WORLD_MIN_M, WORLD_MAX_M, Param, get_text, FONT_SIZE_LABEL
-from ui import (Button, Checkbox, SectionHeader, InfoText, StatsBlock, ListBox, MiniMap,
-                make_param_row, ACTIVE_BUTTON_COLORS)
+from ui import (
+    Button, Checkbox, SectionHeader, InfoText, StatsBlock, ListBox, MiniMap,
+     make_param_row, ACTIVE_BUTTON_COLORS, ChoiceRow
+)
 from ui.theme import BG_COLOR, LINE_COLOR, TEXT_COLOR, TEXT_DIM
 from vehicles import VEHICLE_TYPES, RENDERERS, make_vehicle
 from world import Camera, preview_from_seed, preview_from_map
 from .base import Scene
 from ..content import texts
+from ..state.modes import MODE_SURVIVAL, MODE_TEAM, TEAM_SIZE
 
 BG = BG_COLOR
 TITLE_COLOR = (230, 230, 230)
@@ -84,6 +87,14 @@ class NewGameScene(Scene):
         self.file_info = InfoText("")           # вместо ползунков, когда выбрана сохранённая карта
         self._drag = None
         self._size_dirty = False
+
+        # --- режим игры ---
+        self.mode_header = SectionHeader(texts.NEWGAME_MODE)
+        self.mode_row = ChoiceRow("mode", texts.NEWGAME_MODE_ROW,
+                                  [(MODE_SURVIVAL, texts.NEWGAME_MODE_SURVIVAL),
+                                   (MODE_TEAM, texts.NEWGAME_MODE_TEAM)], session.mode_key)
+        self.team_row = make_param_row({"team": TEAM_SIZE}, "team")
+        self.team_row.set_value(session.team_size)
 
         # --- враги ---
         self.arch_header = SectionHeader(texts.NEWGAME_ENEMIES)
@@ -199,10 +210,17 @@ class NewGameScene(Scene):
             return [self.size_header, self.row_w, self.row_h, self.size_hint]
         return [self.size_header, self.file_info]
 
+    def _mode_items(self):
+        """Блок выбора режима; ползунок размера команды виден только в командном бою."""
+        items = [self.mode_header, self.mode_row]
+        if self.session.mode_key == MODE_TEAM:
+            items.append(self.team_row)
+        return items
+
     def _layout_mid(self, x, top, w, random_mode=None):
         """Размер карты и враги. Возвращает высоту колонки."""
         y = top
-        for item in self._size_items(random_mode):
+        for item in self._mode_items() + self._size_items(random_mode):
             item.layout(x, y, w)
             y += item.height
         y += SECTION_GAP
@@ -279,9 +297,14 @@ class NewGameScene(Scene):
         self.session.map_h_m = self.row_h.value
 
     def _drag_to(self, mouse_x):
-        if self._drag is not None and self._drag.slider.set_from_mouse(mouse_x):
+        row = self._drag
+        if row is None or not row.slider.set_from_mouse(mouse_x):
+            return
+        if row is self.team_row:
+            self.session.team_size = int(round(row.value))
+        else:
             self._save()
-            self._size_dirty = True              # превью перестроим, когда ползунок отпустят
+            self._size_dirty = True  # превью перестроим, когда ползунок отпустят
 
     def update(self, dt):
         size = pygame.display.get_surface().get_size()
@@ -317,6 +340,14 @@ class NewGameScene(Scene):
                     self._save()                      # выбор карты и размер не теряются при заходе в конструктор
                     self.on_constructor()
                     return
+                choice = self.mode_row.hit(event.pos)
+                if choice is not None and choice != self.session.mode_key:
+                    self.session.mode_key = choice
+                    self.mode_row.value = choice
+                    self._layout(self._size)
+                if self.session.mode_key == MODE_TEAM and self.team_row.hit_rect().collidepoint(event.pos):
+                    self._drag = self.team_row
+                    self._drag_to(event.pos[0])
                 if self._map is None:
                     if self.seed_button.collidepoint(event.pos):
                         self.session.fresh_seed()
@@ -361,6 +392,8 @@ class NewGameScene(Scene):
         screen.blit(label, label.get_rect(midleft=self._seed_pos))
         self.list.draw(screen, mouse)
 
+        for item in self._mode_items():
+            item.draw(screen, mouse)
         for item in self._size_items():
             item.draw(screen, mouse)
         self.arch_header.draw(screen, mouse)

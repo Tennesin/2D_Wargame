@@ -14,6 +14,7 @@ from .stats import Career
 from world import build_natural
 from . import storage
 from .maps import MapStore
+from .modes import MODE_SURVIVAL, MODE_KEYS, TEAM_SIZE
 
 SESSION_FILE = "session.json"
 FORMAT_VERSION = 1
@@ -29,6 +30,8 @@ class Session:
         self.kind = VehicleKind.MBT
         self.map_w_m = WORLD_DEFAULT_M   # размер карты по X, м (задаётся в «Новой игре»)
         self.map_h_m = WORLD_DEFAULT_M   # по Y, м
+        self.mode_key = MODE_SURVIVAL  # режим партии
+        self.team_size = int(TEAM_SIZE.default)  # танков в каждой команде командного боя
         # значения ползунков для КАЖДОГО типа отдельно: при переключении кнопок настройки не теряются
         self.values = {kind: self._defaults(t) for kind, t in VEHICLE_TYPES.items() if t.playable}
         self.prefs = Preferences()       # настройки меню: живут, пока открыто приложение
@@ -69,6 +72,8 @@ class Session:
             "map_h_m": self.map_h_m,
             "enemies": sorted(self.prefs.enabled_keys()),
             "values": {kind.name: dict(vals) for kind, vals in self.values.items()},
+            "mode": self.mode_key,
+            "team_size": self.team_size,
         }
 
     def save(self):
@@ -93,6 +98,13 @@ class Session:
         enemies = data.get("enemies")
         if isinstance(enemies, list):
             self.prefs.set_enabled([k for k in enemies if isinstance(k, str)])
+
+        mode = data.get("mode")
+        if mode in MODE_KEYS:
+            self.mode_key = mode
+        size = data.get("team_size")
+        if _is_num(size):
+            self.team_size = int(TEAM_SIZE.fit(round(size)))
 
         saved_all = data.get("values")
         if not isinstance(saved_all, dict):
