@@ -414,7 +414,7 @@ class ListBox:
     def draw(self, surface, mouse_pos):
         pygame.draw.rect(surface, SLIDER_BG_COLOR, self.rect, border_radius=6)
         old_clip = surface.get_clip()
-        surface.set_clip(self.rect)
+        surface.set_clip(self.rect.clip(old_clip))
         if not self.items:
             txt = get_text(self.empty_text, FONT_SIZE_LABEL, TEXT_DIM)
             surface.blit(txt, txt.get_rect(center=self.rect.center))

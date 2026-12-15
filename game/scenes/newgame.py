@@ -8,8 +8,8 @@ import pygame
 from ai import ARCHETYPES
 from engine import PX_PER_M, WORLD_MIN_M, WORLD_MAX_M, Param, get_text, FONT_SIZE_LABEL
 from ui import (
-    Button, Checkbox, SectionHeader, InfoText, StatsBlock, ListBox, MiniMap,
-     make_param_row, ACTIVE_BUTTON_COLORS, ChoiceRow
+    Button, Checkbox, SectionHeader, InfoText, StatsBlock, ListBox, MiniMap, ScrollArea,
+    make_param_row, ACTIVE_BUTTON_COLORS, ChoiceRow
 )
 from ui.theme import BG_COLOR, LINE_COLOR, TEXT_COLOR, TEXT_DIM
 from vehicles import VEHICLE_TYPES, RENDERERS, make_vehicle
@@ -46,9 +46,8 @@ ICON_BG = (36, 40, 46)
 CONSTRUCTOR_H = 40
 
 BTN_W, BTN_H = 220, 52
-BTN_GAP = 16
-BOTTOM_GAP = 24
 BUTTON_FONT = 24
+FOOTER_H = BTN_H + 2 * MARGIN        # нижняя полоса под угловые кнопки
 
 STAT_KEYS = ("Стоимость", "HP", "Масса", "Макс. скорость", "Урон", "Пробитие", "Перезарядка")
 
@@ -65,6 +64,8 @@ class NewGameScene(Scene):
         self.on_back = on_back                  # назад в меню
         self.on_quit = on_quit
         self._size = None                       # None: раскладка ещё не делалась
+        self.scroll = ScrollArea()                   # прокрутка колонок, если они не влезают в окно
+        self.view_rect = pygame.Rect(0, 0, 0, 0)     # область колонок между заголовком и нижней полосой
         session.prepare_seed()                  # на прошлом сиде уже играли: берём новый
 
         # --- карта: выбор (левая колонка) ---
@@ -245,7 +246,7 @@ class NewGameScene(Scene):
         self.list.layout((x, y, w, list_h))
 
     def _layout(self, size):
-        """Три колонки по центру; снизу «В бой» и «Назад»."""
+        """Колонки лежат в прокручиваемой области между заголовком и нижней полосой."""
         self._size = size
         w, h = size
         lw, mw, rw = self._col_widths(w)
@@ -261,10 +262,13 @@ class NewGameScene(Scene):
                    + CONSTRUCTOR_H + GAP + self.stats.height)
         content_h = max(mid_h, head + list_h, right_h)
 
-        total = TITLE_BLOCK_H + content_h + BOTTOM_GAP + BTN_H
-        y0 = max(20, (h - total) // 2)
-        self._title_pos = (w // 2, y0 + TITLE_BLOCK_H // 2)
-        top = y0 + TITLE_BLOCK_H
+        view_top = TITLE_BLOCK_H
+        view_h = max(120, h - view_top - FOOTER_H)
+        self.view_rect = pygame.Rect(0, view_top, w, view_h)
+        self.scroll.update_bounds(content_h, view_h)
+        # влезло: центрируем; не влезло: начало колонок сдвигается на величину прокрутки
+        top = view_top + max(0, (view_h - content_h) // 2) - self.scroll.offset
+        self._title_pos = (w // 2, TITLE_BLOCK_H // 2)
 
         self._layout_mid(x_mid, top, mw)
         self._layout_left(x_left, top, lw, side, list_h)
@@ -277,9 +281,8 @@ class NewGameScene(Scene):
         y += CONSTRUCTOR_H + GAP
         self.stats.layout(x_right, y, rw)
 
-        bottom = top + content_h + BOTTOM_GAP
-        self.play_button.rect.midtop = (w // 2 - BTN_W // 2 - BTN_GAP // 2, bottom)
-        self.back_button.rect.midtop = (w // 2 + BTN_W // 2 + BTN_GAP // 2, bottom)
+        self.play_button.rect.bottomright = (w - MARGIN, h - MARGIN)    # правый нижний угол
+        self.back_button.rect.bottomleft = (MARGIN, h - MARGIN)         # левый нижний угол
 
     def _refresh_arch_rows(self):
         """Галочки, доступность и примечания по текущим настройкам."""
@@ -306,6 +309,21 @@ class NewGameScene(Scene):
             self._save()
             self._size_dirty = True  # превью перестроим, когда ползунок отпустят
 
+    def _in_view(self, pos):
+        """Лежит ли точка в области колонок (за её пределами элементы скрыты и нажиматься не должны)."""
+        return self.view_rect.collidepoint(pos)
+
+    def _wheel(self, event):
+        """Колесо: над списком карт крутит список (если ему есть куда), в остальной области колонок крутит страницу."""
+        mouse = pygame.mouse.get_pos()
+        if not self._in_view(mouse):
+            return
+        if self.list.rect.collidepoint(mouse) and self.list.scroll.max_scroll > 0:
+            self.list.handle_event(event)
+        else:
+            self.scroll.scroll_by_wheel(event.y)
+            self._layout(self._size)
+
     def update(self, dt):
         size = pygame.display.get_surface().get_size()
         if 0 not in size and size != self._size:
@@ -315,7 +333,11 @@ class NewGameScene(Scene):
             if event.type == pygame.QUIT:
                 self.on_quit()
                 return
-            self.list.handle_event(event)        # выбор строки проверяем после цикла
+            if event.type == pygame.MOUSEWHEEL:
+                self._wheel(event)
+                continue
+            if event.type != pygame.MOUSEBUTTONDOWN or self._in_view(event.pos):
+                self.list.handle_event(event)        # выбор строки проверяем после цикла
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     self.on_back()
@@ -336,8 +358,10 @@ class NewGameScene(Scene):
                 if self.back_button.collidepoint(event.pos):
                     self.on_back()
                     return
+                if not self._in_view(event.pos):
+                    continue                                  # клик по скрытой за краем части колонок
                 if self.constructor_button.collidepoint(event.pos):
-                    self._save()                      # выбор карты и размер не теряются при заходе в конструктор
+                    self._save()                              # выбор карты и размер не теряются при заходе в конструктор
                     self.on_constructor()
                     return
                 choice = self.mode_row.hit(event.pos)
@@ -358,7 +382,7 @@ class NewGameScene(Scene):
                             self._drag_to(event.pos[0])
                             break
                 for key, box in self.arch_rows:
-                    if box.collidepoint(event.pos):      # у заблокированной строки всегда False
+                    if box.collidepoint(event.pos):          # у заблокированной строки всегда False
                         self.session.prefs.toggle(key)
                         self._refresh_arch_rows()
                         break
@@ -381,6 +405,7 @@ class NewGameScene(Scene):
         screen.blit(title, title.get_rect(center=self._title_pos))
 
         mouse = pygame.mouse.get_pos()
+        screen.set_clip(self.view_rect)                      # всё, что прокручивается, обрезается по области колонок
         self.map_header.draw(screen, mouse)
         self.minimap.draw(screen, mouse)
         self.seed_button.draw(screen, mouse)
@@ -406,6 +431,8 @@ class NewGameScene(Scene):
         pygame.draw.rect(screen, LINE_COLOR, self.icon_rect, 1, border_radius=4)
         self.constructor_button.draw(screen, mouse)
         self.stats.draw(screen, mouse)
+        screen.set_clip(None)
+        self.scroll.draw_scrollbar(screen, self.view_rect)
 
         self.play_button.draw(screen, mouse, font_size=BUTTON_FONT, colors=ACTIVE_BUTTON_COLORS)
         self.back_button.draw(screen, mouse, font_size=BUTTON_FONT)
