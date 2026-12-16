@@ -1,5 +1,7 @@
 """game/match/control/player.py — танк игрока: команда из ввода и обновление."""
 from math import hypot
+
+from engine import VehicleCommand
 from inputs import Action, AMMO_HOTKEYS
 
 class TankController:

@@ -1,5 +1,4 @@
-"""vehicles/chassis/hit_model.py — модель попаданий по технике:
-луч снаряда, грань и плита брони, приведённая броня."""
+"""vehicles/chassis/hit_model.py — модель попаданий по технике: луч снаряда, грань и плита брони, приведённая броня."""
 import math
 
 from engine import (
@@ -103,8 +102,6 @@ class HitModelMixin:
         base = {"front": s.front, "side": s.side, "rear": s.rear}[zone]
         plate = self.plate_at(normal, hull_angle)
         base *= plate.k
-        if zone == "front":
-            base += s.screen_mm
         if zone == "side":
             base += s.track_mm
         return base * ARMOR_K * self.mods.armor_k
@@ -177,7 +174,7 @@ class HitModelMixin:
         return self.armor_at((nx, ny))
 
     def frag_nominal_armor(self, normal=None):
-        """Номинальная броня грани для осколков: без угла, экраны считаются втрое."""
+        """Номинальная броня грани для осколков: без учёта угла и экранов."""
         return self.armor_at(normal) + self.frag_armor_bonus(normal)
 
     def hit_result(self, penetration, cos_impact=1.0, normal=None):
