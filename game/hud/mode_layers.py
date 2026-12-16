@@ -25,7 +25,7 @@ EVENT_MAX = 5                # строк ленты событий одновр
 EVENT_LIFE_S = 6.0
 EVENT_FADE_S = 1.0           # последние секунды строка гаснет
 EVENT_LINE_H = 22
-EVENT_X, EVENT_Y = 14, 14    # левый верхний угол ленты
+EVENT_X, EVENT_Y = 14, 40    # левый верхний угол ленты
 EVENT_SIZE = 18
 
 class ModeHud:

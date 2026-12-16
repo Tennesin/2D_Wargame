@@ -89,6 +89,9 @@ class Match:
             self._handle_dead_input()
 
         self.rules.update(dt)
+        if self.rules.outcome is not None:
+            self.ctx.effects.shells.clear()
+            self.ctx.effects.artillery_shells.clear()
         if not self.rules.frozen:
             self.bot_ctrl.update(dt)
             self.ram.update(dt)

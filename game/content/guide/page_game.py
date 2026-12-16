@@ -1,6 +1,6 @@
 """game/content/guide/page_game.py — страница инструкции «Игра»."""
 from inputs import Action
-from ui import SectionHeader, InfoText, AccordionRow, make_swatch_icon
+from ui import SectionHeader, InfoText, AccordionRow, make_swatch_icon, make_team_icon
 from ...hud.artillery_warning import RED
 from ...hud.colors import FILL
 from ...hud.stun_indicator import COLOR as STUN_COLOR
@@ -24,13 +24,14 @@ def build():
 
         SectionHeader("Что на экране"),
         InfoText(texts.GUIDE_EXPAND_HINT),
-        AccordionRow(make_swatch_icon(FILL), "Синий треугольник",
+        AccordionRow(make_team_icon("diamond_line", 28, FILL), "Значок техники",
                      "Враг. Над видимым врагом стоит с полоской здоровья, за краем экрана показывает "
                      "направление и расстояние.", [
-                         "Над видимым врагом треугольник стоит остриём вниз, под ним полоска здоровья: "
-                         "зелёная, жёлтая или красная по доле оставшегося HP.",
-                         "За краем экрана треугольник стоит у рамки остриём в сторону врага, рядом подписано расстояние в метрах.",
-                         "Перед раундом такой же, но крупный и мигающий треугольник показывает, откуда выйдет группа.",
+                         "Форма значка означает тип: ромб с линией — Универсал, пустой ромб — Разведчик, "
+                         "ромб с тремя линиями — Бункер, ромб с крестом — Уничтожитель.",
+                         "Треугольник с лучами — Штурм, пустой треугольник — Дальнобой, квадрат — САУ, "
+                         "звезда — копия вашего танка.",
+                         "Перед раундом крупный мигающий треугольник показывает, откуда выйдет группа.",
                      ], col_w=sw),
         AccordionRow(make_swatch_icon(STUN_COLOR), "Жёлтая линия",
                      "Техника оглушена и не может ни ехать, ни стрелять, пока линия не кончится.", [
