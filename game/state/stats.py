@@ -1,9 +1,10 @@
 """game/state/stats.py — игровая статистика."""
 from engine import TargetType
 from . import storage
+from .modes import MODE_SURVIVAL, MODE_TEAM, MODE_KEYS
 
 STATS_FILE = "stats.json"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 
 NUMBERS = ("rounds", "damage_shots", "damage_ram", "shots_fired", "hits", "taken_shots", "taken_ram",
            "play_time", "distance_px", "misses", "ricochets_own", "ricochets_armor",
@@ -11,6 +12,7 @@ NUMBERS = ("rounds", "damage_shots", "damage_ram", "shots_fired", "hits", "taken
            "wrecks_taken", "healed", "upgrades_taken")
 TABLES = ("kills", "ammo", "taken_from", "upgrades")
 RECORDS = ("rounds", "damage", "kills", "best_hit", "time")
+OUTCOMES = ("win", "lose", "draw")
 
 MIRROR_KEY = "mirror"      # копия танка игрока: архетипа у неё нет
 
@@ -35,7 +37,7 @@ def _is_number(v):
 class StatsData:
     """Набор показателей. Общий для одной партии и для накопленной статистики:
     таблицы интерфейса строятся по одним и тем же полям."""
-    best_hit = 0.0        # самый сильный выстрел: у партии своё значение, у Career это рекорд (property)
+    best_hit = 0.0        # самый сильный выстрел: у партии своё значение, у Ledger это рекорд (property)
 
     def __init__(self):
         for name in NUMBERS:
@@ -65,11 +67,12 @@ class StatsData:
 # ==========================================
 
 class MatchStats(StatsData):
-    def __init__(self, player):
+    def __init__(self, player, mode=MODE_SURVIVAL):
         super().__init__()
         self.player = player
+        self.mode = mode                 # режим партии (ключ из game/state/modes.py)
         self.active = True               # False после конца партии: поздние события не считаются
-        self.new_records = set()         # какие рекорды побиты этой партией (заполняет Career.add_match)
+        self.new_records = set()         # какие рекорды побиты этой партией (заполняет Ledger.add)
         self._hurt = set()               # id врагов, которым игрок нанёс урон (для зачёта убийств)
         self.best_hit = 0.0              # урон самого сильного прямого попадания игрока
         self.outcome = None              # "win" / "lose" / "draw"
@@ -175,25 +178,26 @@ class MatchStats(StatsData):
             _inc(self.upgrades, key)
 
 # ==========================================
-# НАКОПЛЕННАЯ СТАТИСТИКА И РЕКОРДЫ
+# НАКОПЛЕННОЕ ПО ОДНОМУ РЕЖИМУ
 # ==========================================
 
-class Career(StatsData):
+class Ledger(StatsData):
+    """Всё накопленное и рекорды одного режима."""
+
     def __init__(self):
         super().__init__()
         self.matches = 0
         self.records = {name: 0 for name in RECORDS}
-        self.outcomes = {"win": 0, "lose": 0, "draw": 0}
-        self._load()
+        self.outcomes = {name: 0 for name in OUTCOMES}
 
     @property
     def best_hit(self):
         """У накопленной статистики это рекорд."""
         return self.records["best_hit"]
 
-    def add_match(self, m):
-        """Прибавляет партию к «Статистике» и обновляет «Рекорды» (только если новое значение лучше).
-        Возвращает множество ключей побитых рекордов. Сразу сохраняет файл."""
+    def add(self, m):
+        """Прибавляет партию и обновляет рекорды (только если новое значение лучше).
+        Возвращает множество ключей побитых рекордов."""
         self.matches += 1
         if m.outcome in self.outcomes:
             self.outcomes[m.outcome] += 1
@@ -210,27 +214,19 @@ class Career(StatsData):
             if value > self.records[name]:
                 self.records[name] = value
                 broken.add(name)
-        self.save()
         return broken
 
-    # ---------- файл ----------
     def to_dict(self):
-        data = {"version": FORMAT_VERSION, "matches": self.matches, "records": dict(self.records)}
+        data = {"matches": self.matches, "records": dict(self.records),
+                "outcomes": dict(self.outcomes)}
         for name in NUMBERS:
             data[name] = getattr(self, name)
         for name in TABLES:
             data[name] = dict(getattr(self, name))
-        data["outcomes"] = dict(self.outcomes)
         return data
 
-    def save(self):
-        return storage.write_json(STATS_FILE, self.to_dict())
-
-    def _load(self):
+    def load(self, data):
         """Каждое поле проверяется отдельно: испорченное остаётся нулевым, остальные подхватываются."""
-        data = storage.read_json(STATS_FILE)
-        if not isinstance(data, dict):
-            return
         if _is_number(data.get("matches")):
             self.matches = data["matches"]
         for name in NUMBERS:
@@ -247,6 +243,56 @@ class Career(StatsData):
                     self.records[name] = records[name]
         outcomes = data.get("outcomes")
         if isinstance(outcomes, dict):
-            for name in self.outcomes:
+            for name in OUTCOMES:
                 if _is_number(outcomes.get(name)):
                     self.outcomes[name] = outcomes[name]
+
+# ==========================================
+# ВСЯ КАРЬЕРА
+# ==========================================
+
+class Career:
+    def __init__(self):
+        self.modes = {key: Ledger() for key in MODE_KEYS}
+        self._load()
+
+    def ledger(self, mode):
+        """Книга режима (неизвестный режим считается выживанием)."""
+        return self.modes.get(mode) or self.modes[MODE_SURVIVAL]
+
+    def add_match(self, m):
+        """Прибавляет партию к книге её режима. Возвращает множество побитых рекордов. Сразу сохраняет файл."""
+        broken = self.ledger(m.mode).add(m)
+        self.save()
+        return broken
+
+    # ---------- файл ----------
+    def to_dict(self):
+        return {"version": FORMAT_VERSION,
+                "modes": {key: ledger.to_dict() for key, ledger in self.modes.items()}}
+
+    def save(self):
+        return storage.write_json(STATS_FILE, self.to_dict())
+
+    def _load(self):
+        data = storage.read_json(STATS_FILE)
+        if not isinstance(data, dict):
+            return
+        modes = data.get("modes")
+        if isinstance(modes, dict):                       # формат 2
+            for key, ledger in self.modes.items():
+                part = modes.get(key)
+                if isinstance(part, dict):
+                    ledger.load(part)
+            return
+        self._migrate_v1(data)
+
+    def _migrate_v1(self, data):
+        """Формат 1: всё лежало в одной куче. Считаем это выживанием, но исходы писал только
+        командный бой, поэтому они (и столько же матчей) переезжают в его книгу."""
+        survival, team = self.modes[MODE_SURVIVAL], self.modes[MODE_TEAM]
+        survival.load(data)
+        team.outcomes = survival.outcomes
+        survival.outcomes = {name: 0 for name in OUTCOMES}
+        team.matches = min(sum(team.outcomes.values()), survival.matches)
+        survival.matches -= team.matches

@@ -1,16 +1,17 @@
-"""ui/team_roster.py — плашка отряда по центру верхней границы экрана: слева красные значки, справа синие.
-Под каждым значком полоска HP и (по желанию) полоска перезарядки. О танках не знает: данные приходят готовыми."""
+"""ui/team_roster.py — плашка отряда по центру верхней границы экрана: слева красные значки, справа синие."""
 from typing import NamedTuple, Optional
 
 import pygame
 
-from .team_icons import make_team_icon
+from .info_card import InfoCard
+from .team_icons import make_team_icon, make_team_frame, FRAME_PAD
 
 ICON = 30                    # сторона значка
 GAP = 8                      # зазор между значками одной команды
 CENTER_GAP = 56              # пустое место между красной и синей командами
 TOP = 10                     # отступ от верхнего края окна
-BAR_GAP = 2
+HP_GAP = 6                   # от значка до полоски HP (место под рамку)
+BAR_GAP = 2                  # между полосками
 HP_H = 4
 RELOAD_H = 3
 DEAD_ALPHA = 70              # прозрачность значка выбывшей техники (0..255)
@@ -21,28 +22,72 @@ HP_COLOR = (90, 200, 90)
 RELOAD_COLOR = (240, 240, 240)
 BAR_BG = (30, 33, 40)
 BAR_BORDER = (10, 14, 20)
+FRAME_PLAYER = (240, 240, 240)       # рамка вокруг своего значка
+FRAME_WATCHED = (255, 220, 80)       # рамка вокруг значка, за которым идёт наблюдение
 
 class RosterEntry(NamedTuple):
     shape: str                       # название формы значка (см. team_icons.SHAPES)
     alive: bool                      # False: значок затухает, полоски не рисуются
     hp: float                        # доля здоровья 0..1
     reload: Optional[float] = None   # доля готовности орудия 0..1 или None (полоска не показывается)
+    is_player: bool = False          # это танк игрока
+    is_watched: bool = False         # за этим танком сейчас следит камера
+    title: str = ""                  # заголовок карточки при наведении
+    rows: tuple = ()                 # строки карточки: ((название, значение), ...)
 
 class TeamRoster:
+    persistent = True                # слой остаётся в InputHandler и после гибели игрока (наблюдение)
+
     def __init__(self):
         self.allies = []             # [RosterEntry]: красные
         self.foes = []               # [RosterEntry]: синие
         self._icons = {}             # (форма, сторона, жива ли) -> поверхность
+        self._frames = {}            # (форма, цвет) -> поверхность
+        self._card = InfoCard()
+        self._width = 0              # ширина окна: от неё зависит положение значков
 
     @property
     def bottom(self):
         """Нижняя граница плашки: от неё лента сообщений начинает свои строки."""
-        return TOP + ICON + BAR_GAP + HP_H + BAR_GAP + RELOAD_H
+        return TOP + ICON + HP_GAP + HP_H + BAR_GAP + RELOAD_H
 
     def set_entries(self, allies, foes):
         self.allies = list(allies)
         self.foes = list(foes)
 
+    def layout(self, size):
+        self._width = size[0]
+
+    # ---------- геометрия ----------
+    def _slots(self):
+        """[(x значка, запись, красный ли)]. Индекс 0 стоит ближе всего к центру у обеих команд."""
+        cx = self._width // 2
+        half = CENTER_GAP // 2
+        slots = [(cx - half - ICON - i * (ICON + GAP), e, True) for i, e in enumerate(self.allies)]
+        slots += [(cx + half + i * (ICON + GAP), e, False) for i, e in enumerate(self.foes)]
+        return slots
+
+    def _rect(self, x):
+        """Область значка вместе с полосками под ним: она ловит мышь."""
+        return pygame.Rect(x, TOP, ICON, self.bottom - TOP)
+
+    def _hovered(self, pos):
+        for x, entry, _ in self._slots():
+            if self._rect(x).collidepoint(pos):
+                return entry
+        return None
+
+    # ---------- интерфейс слоя (чтобы мир под значками не ловил мышь и не показывал свою сводку) ----------
+    def covers(self, pos):
+        return self._hovered(pos) is not None
+
+    def cancel_drag(self):
+        pass
+
+    def handle_event(self, event, mouse_pos):
+        return event.type == pygame.MOUSEBUTTONDOWN and self.covers(event.pos)
+
+    # ---------- рисование ----------
     def _icon(self, shape, ally, alive):
         key = (shape, ally, alive)
         icon = self._icons.get(key)
@@ -51,20 +96,32 @@ class TeamRoster:
                 shape, ICON, ALLY_COLOR if ally else FOE_COLOR, 255 if alive else DEAD_ALPHA)
         return icon
 
+    def _frame(self, shape, color):
+        key = (shape, color)
+        frame = self._frames.get(key)
+        if frame is None:
+            frame = self._frames[key] = make_team_frame(shape, ICON, color)
+        return frame
+
     def draw(self, screen):
-        cx = screen.get_width() // 2
-        half = CENTER_GAP // 2
-        # индекс 0 стоит ближе всего к центру у обеих команд: слоты симметричны
-        for i, entry in enumerate(self.allies):
-            self._draw_entry(screen, entry, cx - half - ICON - i * (ICON + GAP), True)
-        for i, entry in enumerate(self.foes):
-            self._draw_entry(screen, entry, cx + half + i * (ICON + GAP), False)
+        self._width = screen.get_width()
+        for x, entry, ally in self._slots():
+            self._draw_entry(screen, entry, x, ally)
+
+    def draw_tooltip(self, screen, mouse_pos):
+        """Карточка наведённого значка. Рисуется последней, чтобы её не перекрывали баннеры."""
+        entry = self._hovered(mouse_pos)
+        if entry is not None and entry.title:
+            self._card.draw(screen, mouse_pos, entry.title, entry.rows)
 
     def _draw_entry(self, screen, entry, x, ally):
         screen.blit(self._icon(entry.shape, ally, entry.alive), (x, TOP))
         if not entry.alive:
             return
-        y = TOP + ICON + BAR_GAP
+        color = FRAME_WATCHED if entry.is_watched else (FRAME_PLAYER if entry.is_player else None)
+        if color is not None:
+            screen.blit(self._frame(entry.shape, color), (x - FRAME_PAD, TOP - FRAME_PAD))
+        y = TOP + ICON + HP_GAP
         self._bar(screen, x, y, HP_H, entry.hp, HP_COLOR)
         if entry.reload is not None:
             self._bar(screen, x, y + HP_H + BAR_GAP, RELOAD_H, entry.reload, RELOAD_COLOR)

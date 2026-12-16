@@ -7,7 +7,9 @@ from ..hud.debug import DebugOverlay
 from ..hud.inspector import HoverInspector
 from ..hud.status import HudOverlay
 from ..hud.stun_indicator import StunIndicator
+from ..hud.team_roster_link import team_shape
 from .world_renderer import Renderer
+from ..state.modes import MODE_TEAM
 
 class PlayView:
     def __init__(self, world, clock, match, ammo_bar, tank_panel, notifier, settings, mode_hud):
@@ -19,8 +21,12 @@ class PlayView:
 
         ctx = match.ctx
         self.renderer = Renderer(world, ctx, wide=True)
+        shape_of = None
+        if match.rules.key == MODE_TEAM:
+            shape_of = lambda tank: team_shape(tank, match.player)
         self.markers = BotMarkers(match.fleet, match.camera,
-                                  focus=lambda: match.spectator.target or match.player)
+                                  focus=lambda: match.spectator.target or match.player,
+                                  shape_of=shape_of)
         self.stun_indicator = StunIndicator(match.fleet, match.camera)
         self.artillery_warning = ArtilleryWarning(
             ctx.effects, match.camera,

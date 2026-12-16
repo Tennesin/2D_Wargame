@@ -31,7 +31,7 @@ class Match:
         load_walls(map_data, self.walls)
         self.fleet = Fleet(player)
         self.spectator = SpectatorController(self.fleet, input_handler)
-        self.stats = MatchStats(player)
+        self.stats = MatchStats(player, rules.key)
         self.ctx = GameContext(
             camera=camera, terrain=self.terrain, walls=self.walls, fleet=self.fleet,
             effects=EffectsSystem(), targets=TargetSet(self.walls, self.terrain, self.fleet, WorldBoundary()),

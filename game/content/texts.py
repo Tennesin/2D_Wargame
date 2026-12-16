@@ -214,7 +214,24 @@ SPECTATE_SWITCH = "{prev} / {next} — переключить союзника"
 # Исход в статистике
 STATS_SEC_OUTCOME = "Итог боя"
 STATS_OUTCOME = "Исход"
-STATS_WINS = "Побед в командном бою"
+STATS_WINS = "Побед"
 STATS_LOSSES = "Поражений"
 STATS_DRAWS = "Ничьих"
 OUTCOME_RU = {"win": "Победа", "lose": "Поражение", "draw": "Ничья"}
+
+# Статистика по режимам
+STATS_SEC_BATTLE = "Бой"
+STATS_WINRATE = "Доля побед"
+STATS_TITLE_MODE = "Статистика: {mode}"
+RESULT_TITLE_MODE = "Итоги боя: {mode}"
+MODE_RU = {"survival": "Выживание", "team": "Командный бой"}
+
+# Плашка отряда и лента событий командного боя
+ROSTER_HP = "Здоровье"
+ROSTER_RELOAD = "Перезарядка"
+ROSTER_READY = "готово"
+ROSTER_STATE = "Состояние"
+ROSTER_DEAD = "уничтожен"
+TEAM_EVENT_ALLY = "Союзник «{name}» уничтожен"
+TEAM_EVENT_FOE = "Враг «{name}» уничтожен"
+TEAM_EVENT_PLAYER = "Ваш танк уничтожен"

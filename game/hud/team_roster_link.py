@@ -1,7 +1,7 @@
-"""game/hud/team_roster_link.py — связка плашки отряда с игрой: состав команд запоминается при старте,
-каждый кадр здоровье и перезарядка превращаются в простые данные для виджета."""
-from engine import clamp
+"""game/hud/team_roster_link.py — связка плашки отряда с игрой."""
+from engine import clamp, fmt_num
 from ui import RosterEntry
+from ..content import texts
 
 SHAPE_OF = {
     "universal": "diamond_line",     # ромб с одной линией
@@ -14,37 +14,47 @@ SHAPE_OF = {
 }
 SHAPE_STAR = "star"                  # танк игрока и зеркальный танк бота
 
+def team_shape(tank, player):
+    """Форма значка техники. У копии игрока arch_key = None, она тоже получает звезду."""
+    if tank is player or tank.arch_key is None:
+        return SHAPE_STAR
+    return SHAPE_OF.get(tank.arch_key, "diamond")
+
 class TeamRosterLink:
-    def __init__(self, roster, fleet):
+    def __init__(self, roster, fleet, spectator=None):
         self.roster = roster
         self.player = fleet.player
+        self.spectator = spectator
         bots = [b.tank for b in fleet.bots]
         team = self.player.team
         # порядок в fleet.bots: копия, затем пары «союзник, враг», поэтому слоты двух команд симметричны
         self._allies = [self.player] + [t for t in bots if t.team is team]
         self._foes = [t for t in bots if t.team is not team]
+        self._watched = None
         self.update()
 
-    def _shape(self, tank):
-        if tank is self.player or tank.arch_key is None:     # у копии игрока arch_key = None
-            return SHAPE_STAR
-        return SHAPE_OF.get(tank.arch_key, "diamond")
-
     def _entry(self, tank, show_reload):
-        shape = self._shape(tank)
+        shape = team_shape(tank, self.player)
+        title = tank.title or tank.PLAYER_TITLE
         if not tank.alive:
-            return RosterEntry(shape, False, 0.0, None)
+            return RosterEntry(shape, False, 0.0, None, False, False, title,
+                               ((texts.ROSTER_STATE, texts.ROSTER_DEAD),))
         hp = clamp(tank.hp / tank.max_hp, 0.0, 1.0) if tank.max_hp > 0 else 0.0
+        rows = [(texts.ROSTER_HP, f"{fmt_num(tank.hp)} / {fmt_num(tank.max_hp)}")]
         reload = None
         if show_reload:
             total = tank.reload_total
             if tank.reload_left <= 0.0 or total <= 0.0:
-                reload = 1.0
+                reload, text = 1.0, texts.ROSTER_READY
             else:
-                reload = clamp(1.0 - tank.reload_left / total, 0.0, 1.0)
-        return RosterEntry(shape, True, hp, reload)
+                reload, text = clamp(1.0 - tank.reload_left / total, 0.0, 1.0), f"{tank.reload_left:.1f} с"
+            rows.append((texts.ROSTER_RELOAD, text))
+        return RosterEntry(shape, True, hp, reload, tank is self.player, tank is self._watched,
+                           title, tuple(rows))
 
     def update(self):
         """Каждый кадр после Match.update."""
+        sp = self.spectator
+        self._watched = sp.target if sp is not None else None
         self.roster.set_entries([self._entry(t, True) for t in self._allies],      # своим: HP и перезарядка
                                 [self._entry(t, False) for t in self._foes])       # врагам: только HP

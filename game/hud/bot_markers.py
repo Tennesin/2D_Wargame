@@ -4,6 +4,7 @@ import pygame
 
 from ..config import BOT_MARKERS_ENABLED
 from engine import PX_PER_M, get_text, clamp, FONT_SIZE_LABEL, hp_color
+from ui import make_team_icon
 from .colors import FILL, OUTLINE, TEXT, ALLY_FILL, ALLY_OUTLINE, ALLY_TEXT
 from .pointers import edge_point, draw_triangle, marker_lift_px
 from ..content import texts
@@ -18,11 +19,27 @@ BAR_GAP = 4                  # зазор между остриём треуго
 BAR_BG = (30, 33, 40)
 BAR_BORDER = (10, 20, 50)
 
+ICON_SIZE = 16               # мини-значок класса, px
+ICON_GAP = 3                 # зазор между значком и соседним элементом
+
 class BotMarkers:
-    def __init__(self, fleet, camera, focus=None):
+    def __init__(self, fleet, camera, focus=None, shape_of=None):
+        """shape_of(tank) -> название формы значка или None: значков нет (выживание)."""
         self.fleet = fleet
         self.camera = camera
         self.focus = focus
+        self.shape_of = shape_of
+        self._icons = {}
+
+    def _icon(self, tank, ally):
+        if self.shape_of is None:
+            return None
+        shape = self.shape_of(tank)
+        key = (shape, ally)
+        icon = self._icons.get(key)
+        if icon is None:
+            icon = self._icons[key] = make_team_icon(shape, ICON_SIZE, ALLY_FILL if ally else FILL)
+        return icon
 
     def draw(self, screen):
         if not BOT_MARKERS_ENABLED:
@@ -44,6 +61,7 @@ class BotMarkers:
                 fill, outline, text = ALLY_FILL, ALLY_OUTLINE, ALLY_TEXT
             else:
                 fill, outline, text = FILL, OUTLINE, TEXT
+            icon = self._icon(t, ally)
 
             if abs(sx - cx) <= hx and abs(sy - cy) <= hy:
                 # бот на экране: треугольник над танком, остриём вниз
@@ -51,21 +69,33 @@ class BotMarkers:
                 mx, my = sx, sy - lift
                 draw_triangle(screen, mx, my, math.pi / 2.0, ON_SIZE, fill, outline)
                 self._hp_bar(screen, mx, my + ON_SIZE + BAR_GAP, t)  # полоска под остриём
+                if icon is not None:                                  # значок класса над основанием треугольника
+                    screen.blit(icon, icon.get_rect(
+                        midbottom=(round(mx), round(my - ON_SIZE * 0.6 - ICON_GAP))))
                 continue
 
             # бот за экраном: указатель на краю, остриё смотрит на бота (теперь и у союзников)
             px, py, ang = edge_point(w, h, sx, sy, EDGE_INSET)
             draw_triangle(screen, px, py, ang, EDGE_SIZE, fill, outline)
 
-            # подпись с дистанцией от танка игрока, чуть глубже внутрь экрана
+            # подпись с дистанцией от танка игрока (и значок слева от неё), чуть глубже внутрь экрана
             dist_m = math.hypot(t.x - player.x, t.y - player.y) / PX_PER_M
             label = get_text(texts.DISTANCE_FMT.format(dist_m), FONT_SIZE_LABEL, text)
             off = EDGE_SIZE + 16
             lx = px - math.cos(ang) * off
             ly = py - math.sin(ang) * off
-            rect = label.get_rect(center=(round(lx), round(ly)))
-            rect.clamp_ip(screen.get_rect())
-            screen.blit(label, rect)
+            if icon is None:
+                rect = label.get_rect(center=(round(lx), round(ly)))
+                rect.clamp_ip(screen.get_rect())
+                screen.blit(label, rect)
+            else:
+                width = icon.get_width() + ICON_GAP + label.get_width()
+                height = max(icon.get_height(), label.get_height())
+                rect = pygame.Rect(0, 0, width, height)
+                rect.center = (round(lx), round(ly))
+                rect.clamp_ip(screen.get_rect())
+                screen.blit(icon, icon.get_rect(midleft=(rect.x, rect.centery)))
+                screen.blit(label, label.get_rect(midright=(rect.right, rect.centery)))
 
     @staticmethod
     def _hp_bar(screen, cx, top, tank):

@@ -15,8 +15,8 @@ class HudOverlay:
 
     def draw(self, screen):
         spectating = self.spectator is not None and self.spectator.active
-        if not spectating:
-            self.hud.draw(screen, self.tank)
+        shown = self.spectator.target if spectating else self.tank
+        self.hud.draw(screen, shown)
         if not self.tank.alive:
             if spectating:
                 self._draw_spectate(screen)

@@ -135,7 +135,7 @@ class PlayScene(Scene):
             self.view.handle_hotkeys()
 
         self.match.update(dt, size)
-        self.mode_hud.update()
+        self.mode_hud.update(dt)
         self.panel_link.update()
         if not self.match.player.alive:
             self.match.stats.stop()            # личные показатели после гибели не растут

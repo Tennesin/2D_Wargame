@@ -1,10 +1,10 @@
-"""game/content/stats_tables.py — блоки таблиц для «Итогов боя» и «Статистики».
-Принимает MatchStats или Career (у них одинаковые поля) и возвращает список блоков для TableScene."""
+"""game/content/stats_tables.py — блоки таблиц для «Итогов боя» и «Статистики»."""
 from ai import ARCHETYPES
 from engine import fmt_num, PX_PER_M
 from ..match.loot.upgrades import UPGRADES
 from ui import SectionHeader, StatsBlock
 from . import texts
+from ..state.modes import MODE_SURVIVAL, MODE_TEAM
 from ..state.stats import MIRROR_KEY
 
 AMMO_NAMES = ("AP", "HEAT", "HESH", "HE")
@@ -35,20 +35,28 @@ def _fmt_time(seconds):
     minutes, sec = divmod(rest, 60)
     return f"{hours} ч {minutes:02d} мин" if hours else f"{minutes} мин {sec:02d} с"
 
-def _sections(d, marks=()):
-    """Основные разделы. marks: ключи рекордов, которые нужно пометить («rounds», «damage», «kills»)."""
+def _sections(d, mode, marks=()):
+    """Основные разделы. marks: ключи рекордов, которые нужно пометить."""
+    team = mode == MODE_TEAM
+
     def mark(key, text):
         return text + texts.STATS_RECORD_MARK if key in marks else text
 
     kills = {texts.STATS_TOTAL: mark("kills", fmt_num(d.kills_total))}
     kills.update(_by_archetype(d.kills))
+    distance = f"{fmt_num(d.distance_px / PX_PER_M)} м"
 
-    return [
-        SectionHeader(texts.STATS_SEC_ROUNDS),
-        _block({texts.STATS_ROUNDS: mark("rounds", fmt_num(d.rounds)),
-                texts.STATS_TIME: mark("time", _fmt_time(d.play_time)),
-                texts.STATS_DISTANCE: f"{fmt_num(d.distance_px / PX_PER_M)} м"}),
+    if team:
+        head = [SectionHeader(texts.STATS_SEC_BATTLE),
+                _block({texts.STATS_TIME: mark("time", _fmt_time(d.play_time)),
+                        texts.STATS_DISTANCE: distance})]
+    else:
+        head = [SectionHeader(texts.STATS_SEC_ROUNDS),
+                _block({texts.STATS_ROUNDS: mark("rounds", fmt_num(d.rounds)),
+                        texts.STATS_TIME: mark("time", _fmt_time(d.play_time)),
+                        texts.STATS_DISTANCE: distance})]
 
+    body = [
         SectionHeader(texts.STATS_SEC_DAMAGE),
         _block({texts.STATS_TOTAL: mark("damage", fmt_num(d.damage)),
                 texts.STATS_BY_SHOTS: fmt_num(d.damage_shots),
@@ -83,7 +91,10 @@ def _sections(d, marks=()):
                 texts.STATS_TRACKS_BROKEN: fmt_num(d.tracks_broken),
                 texts.STATS_TRACKS_LOST: fmt_num(d.tracks_lost),
                 texts.STATS_TRACKS_REPAIRED: fmt_num(d.tracks_repaired)}),
-
+    ]
+    if team:
+        return head + body
+    loot = [
         SectionHeader(texts.STATS_SEC_LOOT),
         _block({texts.STATS_WRECKS: fmt_num(d.wrecks_taken),
                 texts.STATS_HEALED: fmt_num(d.healed),
@@ -92,31 +103,39 @@ def _sections(d, marks=()):
         SectionHeader(texts.STATS_SEC_UPGRADES),
         _block(_by_upgrade(d.upgrades)),
     ]
+    return head + body + loot
 
-def _records(career):
-    r = career.records
-    return [
-        SectionHeader(texts.STATS_SEC_RECORDS),
-        _block({texts.STATS_REC_ROUNDS: fmt_num(r["rounds"]),
-                texts.STATS_REC_DAMAGE: fmt_num(r["damage"]),
-                texts.STATS_REC_KILLS: fmt_num(r["kills"]),
-                texts.STATS_REC_BEST_HIT: fmt_num(r["best_hit"]),
-                texts.STATS_REC_TIME: _fmt_time(r["time"])}),
-    ]
+def _records(ledger, mode):
+    r = ledger.records
+    rows = {}
+    if mode != MODE_TEAM:
+        rows[texts.STATS_REC_ROUNDS] = fmt_num(r["rounds"])
+    rows.update({texts.STATS_REC_DAMAGE: fmt_num(r["damage"]),
+                 texts.STATS_REC_KILLS: fmt_num(r["kills"]),
+                 texts.STATS_REC_BEST_HIT: fmt_num(r["best_hit"]),
+                 texts.STATS_REC_TIME: _fmt_time(r["time"])})
+    return [SectionHeader(texts.STATS_SEC_RECORDS), _block(rows)]
+
+def _general(ledger, mode):
+    rows = {texts.STATS_MATCHES: fmt_num(ledger.matches)}
+    if mode == MODE_TEAM:
+        o = ledger.outcomes
+        rows[texts.STATS_WINS] = fmt_num(o["win"])
+        rows[texts.STATS_LOSSES] = fmt_num(o["lose"])
+        rows[texts.STATS_DRAWS] = fmt_num(o["draw"])
+        rows[texts.STATS_WINRATE] = f"{o['win'] / ledger.matches * 100:.0f}%" if ledger.matches else "—"
+    return [SectionHeader(texts.STATS_SEC_GENERAL), _block(rows)]
 
 def result_items(stats, career):
-    """Итоги одного боя; сверху исход (если есть), внизу текущие рекорды."""
+    """Итоги одного боя: сверху исход (если есть), внизу рекорды того же режима."""
+    mode = stats.mode
     head = []
     if stats.outcome is not None:
         head = [SectionHeader(texts.STATS_SEC_OUTCOME),
                 _block({texts.STATS_OUTCOME: texts.OUTCOME_RU[stats.outcome]})]
-    return head + _sections(stats, stats.new_records) + _records(career)
+    return head + _sections(stats, mode, stats.new_records) + _records(career.ledger(mode), mode)
 
-def career_items(career):
-    """Вкладка «Статистика»: всё накопленное и рекорды."""
-    general = [SectionHeader(texts.STATS_SEC_GENERAL),
-               _block({texts.STATS_MATCHES: fmt_num(career.matches),
-                       texts.STATS_WINS: fmt_num(career.outcomes["win"]),
-                       texts.STATS_LOSSES: fmt_num(career.outcomes["lose"]),
-                       texts.STATS_DRAWS: fmt_num(career.outcomes["draw"])})]
-    return general + _records(career) + _sections(career)
+def career_items(career, mode=MODE_SURVIVAL):
+    """Вкладка «Статистика» одного режима: общее, рекорды, всё накопленное."""
+    ledger = career.ledger(mode)
+    return _general(ledger, mode) + _records(ledger, mode) + _sections(ledger, mode)
