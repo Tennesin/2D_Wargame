@@ -32,6 +32,7 @@ class PlayScene(Scene):
         self._on_result = on_result
         self.career = session.career
         self._finished = False
+        self._left = False
         self.pause = Dialog()
 
     def load(self):
@@ -58,7 +59,7 @@ class PlayScene(Scene):
                                    self.tank_panel, self.ammo_bar])
         self.notifier = Notifier(tank)
         self.match = Match(self.map_data, tank, self.camera, self.input, self.notifier,
-                           make_rules(session), session.settings, on_exit=self._leave)
+                           make_rules(session), session.settings)
         self.camera.center_on(*tank.hull_obb()[:2])
         self.mode_hud.attach(self.match)
         self.panel_link = TankPanelLink(self.tank_panel, tank, self.match.modes)
@@ -73,37 +74,45 @@ class PlayScene(Scene):
         return self
 
     def _finish_match(self):
-        """Партия закончена: итог уходит в накопленную статистику."""
+        """Итог партии уходит в накопленную статистику (один раз)."""
         if self._finished:
             return
         self._finished = True
         stats = self.match.stats
         stats.stop()
+        stats.outcome = self.match.rules.final_outcome()
         stats.new_records = self.career.add_match(stats)
 
     def _on_escape(self):
-        """Esc: открыть окно подтверждения."""
+        """Esc: по одному слою (итоги, боевой режим, окно выхода)."""
         m = self.match
         self.input.pop_world_clicks()                 # клики этого кадра не должны сработать после паузы
         if m.rules.outcome is not None:
             self._leave()                             # бой окончен: сразу итоги
             return
+        if m.player.alive and m.modes.combat:
+            m.modes.set_combat(False)
+            return
         if not m.player.alive and m.spectator.count == 0:
             self._leave()                             # смотреть не на что: сразу итоги боя
             return
+        ask = texts.PAUSE_ASK_TEAM if m.rules.final_outcome() == "lose" else texts.PAUSE_ASK
         self.pause.open(
-            texts.PAUSE_TITLE, texts.PAUSE_ASK,
+            texts.PAUSE_TITLE, ask,
             [(texts.PAUSE_YES, self._leave, DELETE_BUTTON_COLORS, False),
              (texts.PAUSE_NO, None, None, False)],    # последняя кнопка = «Отмена»: на неё нажимает Esc
             default=1)                                # Enter нажимает «Нет», чтобы не выйти случайно
 
     def _leave(self):
-        """Выход из партии (Esc): сначала итог, потом экран «Итоги боя»."""
+        """Выход из партии: сначала итог, потом экран «Итоги боя»."""
+        self._left = True
         self._finish_match()
         self._on_result(self.match.stats)
 
     def update(self, dt):
         self.input.process_events()
+        if self._left:                                # вышли кнопкой «Да» внутри process_events
+            return
         if self.input.quit_requested:
             self._finish_match()
             self.on_quit()
@@ -128,6 +137,8 @@ class PlayScene(Scene):
         self.match.update(dt, size)
         self.mode_hud.update()
         self.panel_link.update()
+        if not self.match.player.alive:
+            self.match.stats.stop()            # личные показатели после гибели не растут
         if self.match.is_over:
             self._finish_match()
         self.notifier.update(dt)

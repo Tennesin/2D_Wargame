@@ -5,20 +5,23 @@ from engine import fmt_num, PX_PER_M
 from ..match.loot.upgrades import UPGRADES
 from ui import SectionHeader, StatsBlock
 from . import texts
+from ..state.stats import MIRROR_KEY
 
 AMMO_NAMES = ("AP", "HEAT", "HESH", "HE")
 
 def _block(rows):
-    """Блок «название ... значение» из словаря {название: строка}. Пустой словарь: одна строка-заглушка."""
+    """Блок «название - значение» из словаря {название: строка}. Пустой словарь: одна строка-заглушка."""
     rows = rows or {texts.STATS_NONE: "—"}
     block = StatsBlock(list(rows))
     block.values.update(rows)
     return block
 
 def _by_archetype(table):
-    """{ключ архетипа: число} -> {имя архетипа: строка}, по убыванию, только значения больше нуля."""
+    """{ключ техники: число} -> {имя: строка}, по убыванию, только значения больше нуля."""
+    names = {key: arch.name for key, arch in ARCHETYPES.items()}
+    names[MIRROR_KEY] = texts.MIRROR_LABEL
     ranked = sorted(table.items(), key=lambda kv: -kv[1])
-    return {ARCHETYPES[k].name: fmt_num(v) for k, v in ranked if k in ARCHETYPES and v > 0}
+    return {names[k]: fmt_num(v) for k, v in ranked if k in names and v > 0}
 
 def _by_upgrade(table):
     """{ключ улучшения: число} -> {название улучшения: строка}, по убыванию."""
@@ -102,11 +105,18 @@ def _records(career):
     ]
 
 def result_items(stats, career):
-    """Итоги одного боя; побитые рекорды помечены, внизу текущие рекорды."""
-    return _sections(stats, stats.new_records) + _records(career)
+    """Итоги одного боя; сверху исход (если есть), внизу текущие рекорды."""
+    head = []
+    if stats.outcome is not None:
+        head = [SectionHeader(texts.STATS_SEC_OUTCOME),
+                _block({texts.STATS_OUTCOME: texts.OUTCOME_RU[stats.outcome]})]
+    return head + _sections(stats, stats.new_records) + _records(career)
 
 def career_items(career):
     """Вкладка «Статистика»: всё накопленное и рекорды."""
     general = [SectionHeader(texts.STATS_SEC_GENERAL),
-               _block({texts.STATS_MATCHES: fmt_num(career.matches)})]
+               _block({texts.STATS_MATCHES: fmt_num(career.matches),
+                       texts.STATS_WINS: fmt_num(career.outcomes["win"]),
+                       texts.STATS_LOSSES: fmt_num(career.outcomes["lose"]),
+                       texts.STATS_DRAWS: fmt_num(career.outcomes["draw"])})]
     return general + _records(career) + _sections(career)

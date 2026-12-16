@@ -57,7 +57,9 @@ def _map_row(key, label, value):
 
 class NewGameScene(Scene):
     BACKGROUND = False
-    def __init__(self, session, on_play, on_constructor, on_back, on_quit):
+
+    def __init__(self, session, on_play, on_constructor, on_back, on_quit, notice=""):
+        self.notice = notice
         self.session = session
         self.on_play = on_play                  # начать бой
         self.on_constructor = on_constructor    # открыть конструктор
@@ -436,3 +438,8 @@ class NewGameScene(Scene):
 
         self.play_button.draw(screen, mouse, font_size=BUTTON_FONT, colors=ACTIVE_BUTTON_COLORS)
         self.back_button.draw(screen, mouse, font_size=BUTTON_FONT)
+
+        if self.notice:
+            label = get_text(self.notice, FONT_SIZE_LABEL, (240, 80, 70))
+            screen.blit(label, label.get_rect(center=(screen.get_width() // 2,
+                                                      self.play_button.rect.centery)))

@@ -6,8 +6,9 @@ from engine import get_text
 from ui import Button, Checkbox, SectionHeader, InfoText, ChoiceRow, make_param_row, draw_plate
 from .base import Scene
 from ..content import texts
-from ..state.settings import FPS_CHOICES, ROUND_TIME
+from ..state.settings import FPS_CHOICES, ROUND_TIME, TEAM_TIME
 
+AFTER_GAP = 12
 TITLE_COLOR = (230, 230, 230)
 TITLE_SIZE = 40
 
@@ -38,6 +39,8 @@ class SettingsScene(Scene):
         self.game_header = SectionHeader(texts.SETTINGS_GAME)
         self.round_row = make_param_row({"round": ROUND_TIME}, "round")
         self.round_row.set_value(settings.round_time_s)
+        self.team_time_row = make_param_row({"team_time": TEAM_TIME}, "team_time")
+        self.team_time_row.set_value(settings.team_time_min)
         self.rock_box = Checkbox((0, 0, COL_W, ROW_H), texts.SETTINGS_ROCK_HURTS,
                                  checked=settings.rock_hurts_tank)
         self.rock_hint = InfoText(texts.SETTINGS_ROCK_HURTS_HINT)
@@ -52,7 +55,7 @@ class SettingsScene(Scene):
         self.back_button = Button((0, 0, BTN_W, BTN_H), texts.BACK)
         self.save_button = Button((0, 0, BTN_W, BTN_H), texts.SETTINGS_SAVE)
 
-        self._drag = False                      # тянут ли ползунок времени раунда
+        self._drag = None
         self._size = None
         self._title_pos = (0, 0)
         self._layout(pygame.display.get_surface().get_size())
@@ -75,7 +78,7 @@ class SettingsScene(Scene):
         y = self._place_box(self.show_fps_box, x, y)
         y += SECTION_GAP
 
-        for item in (self.game_header, self.round_row):
+        for item in (self.game_header, self.round_row, self.team_time_row):
             item.layout(x, y, COL_W)
             y += item.height
         y = self._place_box(self.rock_box, x, y)
@@ -102,8 +105,13 @@ class SettingsScene(Scene):
 
     # ---------- логика ----------
     def _drag_to(self, mouse_x):
-        if self.round_row.slider.set_from_mouse(mouse_x):
-            self.settings.round_time_s = self.round_row.value
+        row = self._drag
+        if row is None or not row.slider.set_from_mouse(mouse_x):
+            return
+        if row is self.round_row:
+            self.settings.round_time_s = row.value
+        else:
+            self.settings.team_time_min = row.value
 
     def update(self, dt):
         size = pygame.display.get_surface().get_size()
@@ -129,7 +137,10 @@ class SettingsScene(Scene):
                     self.fps_row.value = choice
                     self.settings.fps_limit = choice
                 elif self.round_row.hit_rect().collidepoint(event.pos):
-                    self._drag = True
+                    self._drag = self.round_row
+                    self._drag_to(event.pos[0])
+                elif self.team_time_row.hit_rect().collidepoint(event.pos):
+                    self._drag = self.team_time_row
                     self._drag_to(event.pos[0])
                 else:
                     for box, attr in self.toggles:
@@ -138,10 +149,10 @@ class SettingsScene(Scene):
                             setattr(self.settings, attr, value)
                             box.checked = value
                             break
-            elif event.type == pygame.MOUSEMOTION and self._drag:
+            elif event.type == pygame.MOUSEMOTION:
                 self._drag_to(event.pos[0])
             elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-                self._drag = False
+                self._drag = None
         self.save_button.enabled = not self.settings.is_saved()
 
     def draw(self, screen):
@@ -155,6 +166,7 @@ class SettingsScene(Scene):
         self.show_fps_box.draw(screen, mouse)
         self.game_header.draw(screen, mouse)
         self.round_row.draw(screen, mouse)
+        self.team_time_row.draw(screen, mouse)
         self.rock_box.draw(screen, mouse)
         self.rock_hint.draw(screen, mouse)
         self.ff_box.draw(screen, mouse)

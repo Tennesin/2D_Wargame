@@ -7,7 +7,7 @@ from world import SpawnFinder
 from ...content import texts
 from ...state.modes import MODE_TEAM
 from ..units import make_mirror_unit, make_pair
-from .base import GameRules
+from .base import GameRules, PlacementError
 
 FORMATION_REACH = 0.70       # на какой доле полуразмера карты (по длинной оси) стоит команда
 SLOT_GAP_M = 14.0            # расстояние между соседними танками в строю, м
@@ -16,6 +16,8 @@ BOT_BUDGET_K = 1.0           # цена бота относительно цен
 EXCLUDED_KEYS = ()           # архетипы, которых нет в командном бою (например, ("artillery",))
 FALLBACK_KEY = "universal"   # если все разрешённые архетипы исключены
 REPEAT_K = 0.5               # каждый повтор архетипа в команде вдвое менее вероятен
+COUNTDOWN_S = 3.0            # пауза перед боем, с
+DRAW_MARGIN = 0.05           # по истечении времени: разница долей HP меньше этой = ничья
 
 class TeamBattleRules(GameRules):
     key = MODE_TEAM
@@ -25,7 +27,20 @@ class TeamBattleRules(GameRules):
         self.rng = rng or random.Random()
         self.size = int(session.team_size)
         self.outcome = None
+        self.by_time = False                   # True: исход объявлен по истечении времени
+        self.countdown_left = COUNTDOWN_S
+        self.limit_s = session.settings.team_time_min * 60.0
+        self.time_left = self.limit_s
         self._match = None
+        self._max_hp = {}                      # команда -> суммарный запас HP на старте
+
+    @property
+    def frozen(self):
+        return self.countdown_left > 0.0 or self.outcome is not None
+
+    def final_outcome(self):
+        """Досрочный выход из боя считается поражением."""
+        return self.outcome or "lose"
 
     # ---------- расстановка ----------
     def setup(self, match):
@@ -47,6 +62,9 @@ class TeamBattleRules(GameRules):
             ally, enemy = make_pair(key, budget, self.rng)
             self._add(finder, fleet, ally, mine[i])
             self._add(finder, fleet, enemy, theirs[i])
+
+        for team in (PLAYER_TEAM, ENEMY_TEAM):
+            self._max_hp[team] = sum(t.max_hp for t in fleet.team_vehicles(team))
 
     def _slots(self):
         """Точки команды игрока и противников. Противник в слоте i стоит в точке,
@@ -76,7 +94,7 @@ class TeamBattleRules(GameRules):
             if spot is not None:
                 tank.place_at(spot)
                 return
-        raise RuntimeError(f"TeamBattleRules: нет места для техники у точки ({x:.0f}, {y:.0f})")
+        raise PlacementError(f"TeamBattleRules: нет места для техники у точки ({x:.0f}, {y:.0f})")
 
     def _add(self, finder, fleet, bot, point):
         self._place(finder, bot.tank, point)
@@ -92,18 +110,31 @@ class TeamBattleRules(GameRules):
             picked.append(self.rng.choices(pool, weights=weights)[0])
         return picked
 
-    # ---------- конец боя ----------
+    # ---------- ход боя ----------
     def update(self, dt):
         if self.outcome is not None:
             return
+        if self.countdown_left > 0.0:
+            self.countdown_left = max(0.0, self.countdown_left - dt)
+            return
+
+        self.time_left = max(0.0, self.time_left - dt)
         fleet = self._match.fleet
         mine = fleet.team_vehicles(PLAYER_TEAM)
         foes = fleet.team_vehicles(ENEMY_TEAM)
-        if mine and foes:
-            return
-        if not mine and not foes:
-            self.outcome = "draw"
-        elif mine:
-            self.outcome = "win"
-        else:
-            self.outcome = "lose"
+        if not mine or not foes:
+            self.outcome = "draw" if not mine and not foes else ("win" if mine else "lose")
+        elif self.time_left <= 0.0:
+            self.by_time = True
+            self.outcome = self._judge_by_hp()
+
+    def _hp_share(self, team):
+        """Доля здоровья команды от стартового запаса (выбывшие дают 0)."""
+        alive = self._match.fleet.team_vehicles(team)
+        return sum(t.hp for t in alive) / self._max_hp[team]
+
+    def _judge_by_hp(self):
+        diff = self._hp_share(PLAYER_TEAM) - self._hp_share(ENEMY_TEAM)
+        if abs(diff) < DRAW_MARGIN:
+            return "draw"
+        return "win" if diff > 0.0 else "lose"

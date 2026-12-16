@@ -55,11 +55,12 @@ NEWGAME_MODE_TEAM = "Командный бой"
 # Подсказки над HUD
 DEATH_TITLE = "Машина уничтожена"
 DEATH_HINT = "{key} — итоги боя"
+DEATH_HINT_LEAVE = "{key} — выйти из боя"
 TRACK_RU = {"left": "левая", "right": "правая"}
 
 # Раунды
-ROUND_LABEL = "Round: {n}"
-ROUND_TIME_FMT = "{t} s"
+ROUND_LABEL = "Раунд {n}"
+ROUND_TIME_FMT = "{t} с"
 ROUND_NO_TIME = "—"
 
 # Прочее
@@ -184,6 +185,12 @@ UPGRADE_TAKE = "Взять [{key}]"
 UPGRADE_DECLINE = "Отказаться [{key}]"
 
 # Командный бой
+TEAM_GO = "В бой!"
+TEAM_READY = "Приготовьтесь"
+TEAM_WIN_TIME = "Победа! Время вышло, у вашей команды больше здоровья"
+TEAM_LOSE_TIME = "Поражение: время вышло, у противника больше здоровья"
+TEAM_DRAW_TIME = "Ничья: время вышло"
+PAUSE_ASK_TEAM = "Выйти из боя? Он засчитается как поражение."
 MIRROR_LABEL = "Копия"
 TEAM_ALLY_TITLE = "Союзник: {name}"
 TEAM_ENEMY_TITLE = "Враг: {name}"
@@ -192,6 +199,7 @@ TEAM_WIN = "Победа! Все враги уничтожены"
 TEAM_LOSE = "Поражение: ваша команда уничтожена"
 TEAM_DRAW = "Ничья: обе команды уничтожены"
 TEAM_OUTCOME_HINT = "{key} — итоги боя"
+NEWGAME_NO_ROOM = "Не хватило места: уменьшите команды или смените карту"
 
 # Пауза
 PAUSE_TITLE = "Выход из боя"
@@ -202,3 +210,11 @@ PAUSE_NO = "Нет"
 # Наблюдение за союзником (командный бой)
 SPECTATE_TITLE = "Наблюдение: {name}"
 SPECTATE_SWITCH = "{prev} / {next} — переключить союзника"
+
+# Исход в статистике
+STATS_SEC_OUTCOME = "Итог боя"
+STATS_OUTCOME = "Исход"
+STATS_WINS = "Побед в командном бою"
+STATS_LOSSES = "Поражений"
+STATS_DRAWS = "Ничьих"
+OUTCOME_RU = {"win": "Победа", "lose": "Поражение", "draw": "Ничья"}

@@ -10,11 +10,13 @@ class TankController:
         self.camera = ctx.camera
         self.modes = modes
 
-    def update(self, dt):
+    def update(self, dt, frozen=False):
         modes = self.modes
         command = self.input.read_command(self.camera,
                                           follow_mouse=modes.turret_follow,
                                           combat=modes.combat)
+        if frozen:      # целиться можно, ехать и стрелять нельзя
+            command = VehicleCommand(aim_point=command.aim_point)
         x0, y0 = self.tank.x, self.tank.y
         shot = self.ctx.step_vehicle(self.tank, command, dt)
         self.ctx.match_stats.on_move(hypot(self.tank.x - x0, self.tank.y - y0))

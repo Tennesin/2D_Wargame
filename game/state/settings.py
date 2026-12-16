@@ -5,6 +5,7 @@ from . import storage
 
 FPS_CHOICES = (30, 60, 90, 120, 144, 240)
 ROUND_TIME = Param("Время раунда", "с", 20, 120, 45, 5)
+TEAM_TIME = Param("Лимит командного боя", "мин", 1, 15, 5, 1)
 
 SETTINGS_FILE = "settings.json"
 FORMAT_VERSION = 1                                       # пригодится, если формат файла когда-нибудь изменится
@@ -16,6 +17,7 @@ class GameSettings:
         self.rock_hurts_tank = False                     # урон самой технике от тарана камня
         self.friendly_fire = False                       # осколки по своим, урон при таране между ботами
         self.round_time_s = float(ROUND_TIME.default)    # время до закрытия раунда, с
+        self.team_time_min = float(TEAM_TIME.default)
 
         self._load()
         self._saved = self.to_dict()                     # то, что считается «сохранённым»
@@ -29,6 +31,7 @@ class GameSettings:
             "rock_hurts_tank": self.rock_hurts_tank,
             "friendly_fire": self.friendly_fire,
             "round_time_s": float(self.round_time_s),
+            "team_time_min": float(self.team_time_min),
         }
 
     def _load(self):
@@ -48,6 +51,9 @@ class GameSettings:
         if isinstance(t, (int, float)) and not isinstance(t, bool):
             t = round_to(ROUND_TIME.fit(t), ROUND_TIME.step)       # под границы и шаг ползунка
             self.round_time_s = float(ROUND_TIME.fit(t))
+        t = data.get("team_time_min")
+        if isinstance(t, (int, float)) and not isinstance(t, bool):
+            self.team_time_min = float(TEAM_TIME.fit(round(t)))
 
     # ---------- сохранение ----------
     def is_saved(self):

@@ -55,6 +55,7 @@ def run_match(mode):
     session = Session()
     session.mode_key = mode
     session.team_size = TEAM_SIZE
+    session.settings.team_time_min = 1.0
 
     map_data = build_natural(1234, 500, 500)
     WORLD.set_size(map_data.width_m, map_data.length_m)
@@ -62,8 +63,7 @@ def run_match(mode):
     player = make_vehicle(session.kind, session.spec(), team=PLAYER_TEAM)
     inp = InputHandler()
     notifier = Notifier(player)
-    match = Match(map_data, player, camera, inp, notifier, make_rules(session),
-                  session.settings, on_exit=lambda: None)
+    match = Match(map_data, player, camera, inp, notifier, make_rules(session), session.settings)
 
     shots = {"n": 0}
     original = match.ctx.effects.spawn_shot
@@ -76,6 +76,7 @@ def run_match(mode):
 
     if mode == MODE_TEAM:
         check_team(match, player)
+        assert match.loot is None, "в командном бою не должно быть добычи"
         print("Командный бой: состав и копия проверены")
 
     checked = mode == MODE_TEAM
@@ -84,6 +85,8 @@ def run_match(mode):
         inp.process_events()
         match.update(DT, SIZE)
         notifier.update(DT)
+        if mode == MODE_TEAM and match.rules.countdown_left > 0.0:
+            assert shots["n"] == 0, "выстрел во время отсчёта"
         if not checked and match.fleet.bots:
             check_survival(match, player)
             checked = True
@@ -91,6 +94,10 @@ def run_match(mode):
             rnd = match.spawner.round if match.spawner is not None else "-"
             print(f"t={frame * DT:5.1f}с раунд={rnd} ботов={len(match.fleet.bots)} "
                   f"выстрелов={shots['n']} исход={match.rules.outcome}")
+    if mode == MODE_TEAM:
+        assert match.rules.outcome is not None, "лимит времени не сработал"
+    else:
+        assert match.loot is not None, "в выживании пропала добыча"
 
     assert checked, "боты так и не появились"
     assert shots["n"] > 0, "никто не выстрелил"

@@ -223,7 +223,7 @@ def _run_builders(renderer, vehicle, rec):
              ("HULL", lambda: renderer._build_hull(paint, look, spec))]
     if renderer.HAS_TURRET_SPRITE:
         steps.append(("TURRET", lambda: renderer._build_turret(team, paint, look, vehicle.emblem, spec)))
-    steps.append(("BARREL", lambda: renderer._build_barrel(bl, bt, look)))
+    steps.append(("BARREL", lambda: renderer._build_barrel(bl, bt, look, spec)))
     if hasattr(renderer, "_build_mantlet"):
         steps.append(("MANTLET", lambda: renderer._build_mantlet(team, paint, look, spec)))
     with _patched_pen(rec):

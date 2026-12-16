@@ -12,6 +12,12 @@ NUMBERS = ("rounds", "damage_shots", "damage_ram", "shots_fired", "hits", "taken
 TABLES = ("kills", "ammo", "taken_from", "upgrades")
 RECORDS = ("rounds", "damage", "kills", "best_hit", "time")
 
+MIRROR_KEY = "mirror"      # копия танка игрока: архетипа у неё нет
+
+def stats_key(tank):
+    """Ключ техники для таблиц статистики (archetype_key не меняем: его читает добыча)."""
+    return archetype_key(tank) or MIRROR_KEY
+
 def archetype_key(tank):
     """Ключ архетипа техники."""
     return getattr(tank, "arch_key", None)
@@ -66,6 +72,7 @@ class MatchStats(StatsData):
         self.new_records = set()         # какие рекорды побиты этой партией (заполняет Career.add_match)
         self._hurt = set()               # id врагов, которым игрок нанёс урон (для зачёта убийств)
         self.best_hit = 0.0              # урон самого сильного прямого попадания игрока
+        self.outcome = None              # "win" / "lose" / "draw"
 
     def stop(self):
         self.active = False
@@ -87,13 +94,10 @@ class MatchStats(StatsData):
         if id(tank) not in self._hurt:
             return
         self._hurt.discard(id(tank))
-        key = archetype_key(tank)
-        if key is not None:
-            _inc(self.kills, key)
+        _inc(self.kills, stats_key(tank))
 
     def on_damage(self, source, target, amount, via, direct=False):
-        """source нанёс target реально снятые amount HP. via: "shot" или "ram".
-        direct=True: прямое попадание снаряда (идёт в точность)."""
+        """source нанёс target реально снятые amount HP."""
         if not self.active or amount <= 0.0:
             return
         me = self.player
@@ -111,9 +115,7 @@ class MatchStats(StatsData):
                 self.taken_ram += amount
             else:
                 self.taken_shots += amount
-            key = archetype_key(source)
-            if key is not None:
-                _inc(self.taken_from, key, amount)
+            _inc(self.taken_from, stats_key(source), amount)
 
     def on_time(self, dt):
         """Секунды, прожитые игроком в бою."""
@@ -181,6 +183,7 @@ class Career(StatsData):
         super().__init__()
         self.matches = 0
         self.records = {name: 0 for name in RECORDS}
+        self.outcomes = {"win": 0, "lose": 0, "draw": 0}
         self._load()
 
     @property
@@ -192,6 +195,8 @@ class Career(StatsData):
         """Прибавляет партию к «Статистике» и обновляет «Рекорды» (только если новое значение лучше).
         Возвращает множество ключей побитых рекордов. Сразу сохраняет файл."""
         self.matches += 1
+        if m.outcome in self.outcomes:
+            self.outcomes[m.outcome] += 1
         for name in NUMBERS:
             setattr(self, name, getattr(self, name) + getattr(m, name))
         for name in TABLES:
@@ -215,6 +220,7 @@ class Career(StatsData):
             data[name] = getattr(self, name)
         for name in TABLES:
             data[name] = dict(getattr(self, name))
+        data["outcomes"] = dict(self.outcomes)
         return data
 
     def save(self):
@@ -239,3 +245,8 @@ class Career(StatsData):
             for name in RECORDS:
                 if _is_number(records.get(name)):
                     self.records[name] = records[name]
+        outcomes = data.get("outcomes")
+        if isinstance(outcomes, dict):
+            for name in self.outcomes:
+                if _is_number(outcomes.get(name)):
+                    self.outcomes[name] = outcomes[name]

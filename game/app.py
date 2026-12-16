@@ -14,6 +14,7 @@ from .scenes import (
 )
 from .state.session import Session
 from ui.theme import BG_COLOR
+from .match.rules import PlacementError
 
 def _maximize_window():
     """Разворачивает окно на весь экран, как кнопка «Развернуть» (рамка и кнопки окна остаются).
@@ -69,11 +70,22 @@ class App:
     def show_menu(self):
         self._next = self._make_menu
 
-    def show_newgame(self):
+    def show_newgame(self, notice=""):
         self.session.save()
-        self._next = lambda: NewGameScene(self.session, on_play=self.start_game,
-                                          on_constructor=self.show_constructor,
-                                          on_back=self.show_menu, on_quit=self.quit)
+        self._next = lambda: self._make_newgame(notice)
+
+    def _make_newgame(self, notice=""):
+        return NewGameScene(self.session, on_play=self.start_game,
+                            on_constructor=self.show_constructor,
+                            on_back=self.show_menu, on_quit=self.quit, notice=notice)
+
+    def _battle_task(self, scene):
+        """Загрузка боя. Нет места для техники: возвращаемся в «Новую игру» с пояснением."""
+        try:
+            return (yield from scene.load())
+        except PlacementError:
+            traceback.print_exc()
+            return self._make_newgame(texts.NEWGAME_NO_ROOM)
 
     def show_constructor(self):
         self._next = lambda: ConstructorScene(self.session, on_back=self.show_newgame,
@@ -112,7 +124,7 @@ class App:
         self.session.save()
         scene = PlayScene(self.seed, self.clock, self.session,
                           on_result=self.show_result, on_quit=self.quit)
-        self._load(scene.load())
+        self._load(self._battle_task(scene))
 
     def show_result(self, stats):
         self._next = lambda: ResultScene(stats, self.session.career, on_again=self.show_newgame,

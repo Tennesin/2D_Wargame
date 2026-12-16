@@ -2,6 +2,7 @@
 from world import SpawnFinder
 from ...state.modes import MODE_SURVIVAL
 from ..rounds.spawner import BotSpawner
+from ..loot.controller import LootController
 from .base import GameRules
 
 PLAYER_SEARCH_M = 40.0       # в каком радиусе от центра ищем место для танка игрока
@@ -18,7 +19,12 @@ class SurvivalRules(GameRules):
         self.spawner = BotSpawner(match.fleet, finder, match.camera, match.seed,
                                   self.prefs, match.ctx.settings)
         self.spawner.on_round_finished = match.stats.on_round_finished
+        match.loot = LootController(match.ctx, match.input)
         match.fleet.on_removed = match.loot.on_bots_removed
+
+    def is_finished(self, player):
+        """Выживание заканчивается гибелью игрока."""
+        return not player.alive
 
     @staticmethod
     def _place_player(match):

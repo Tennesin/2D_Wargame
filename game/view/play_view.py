@@ -30,7 +30,7 @@ class PlayView:
                                   world=world, seed=match.seed, input_handler=match.input,
                                   modes=match.modes, spawner=match.spawner, loot=match.loot,
                                   ram=match.ram, show_fps=settings.show_fps)
-        self.hud = HudOverlay(TankHud(), match.player, match.spectator)
+        self.hud = HudOverlay(TankHud(), match.player, match.spectator, match.rules)
         self.inspector = HoverInspector(ctx, match.input, match.modes)
 
     def handle_hotkeys(self):

@@ -1,7 +1,10 @@
 """game/hud/mode_layers.py — слои интерфейса, зависящие от режима партии."""
+import math
+
 from engine import get_text
 from inputs import Action, key_label
 from ui import UpgradeBar, TeamRoster
+from ui.team_roster import TOP, ICON
 from ..content import texts
 from ..state.modes import MODE_SURVIVAL, MODE_TEAM
 from ..view.loot_view import LootView
@@ -16,6 +19,8 @@ C_BAD = (240, 80, 70)
 C_DIM = (170, 176, 186)
 OUTCOME_FEED_GAP = 8         # зазор между плашкой отряда и лентой сообщений
 OUTCOME_Y_K = 0.28           # на какой доле высоты окна стоит баннер исхода боя
+LOW_TIME_S = 30              # с этого момента таймер красный
+GO_SHOW_S = 1.0              # сколько секунд висит «В бой!»
 
 class ModeHud:
     """Базовый слой режима: ничего не рисует и не перехватывает мышь."""
@@ -97,24 +102,51 @@ class TeamHud(ModeHud):
 
     def draw_ui(self, screen, mouse):
         self.roster.draw(screen)                 # рисуется и после гибели игрока: идёт наблюдение
+        self._draw_clock(screen)
+        self._draw_countdown(screen)
         self._draw_outcome(screen)
 
+    @staticmethod
+    def _shadowed(screen, text, size, color, center):
+        shadow = get_text(text, size, (0, 0, 0))
+        label = get_text(text, size, color)
+        screen.blit(shadow, shadow.get_rect(center=(center[0] + 2, center[1] + 2)))
+        screen.blit(label, label.get_rect(center=center))
+
+    def _draw_clock(self, screen):
+        left = math.ceil(self.rules.time_left)
+        color = C_BAD if left <= LOW_TIME_S else C_DIM
+        self._shadowed(screen, f"{left // 60}:{left % 60:02d}", 18, color,
+                       (screen.get_width() // 2, TOP + ICON // 2))
+
+    def _draw_countdown(self, screen):
+        rules = self.rules
+        if rules.outcome is not None:
+            return
+        cx = screen.get_width() // 2
+        y = int(screen.get_height() * OUTCOME_Y_K)
+        if rules.countdown_left > 0.0:
+            self._shadowed(screen, texts.TEAM_READY, 24, C_DIM, (cx, y - 44))
+            self._shadowed(screen, str(math.ceil(rules.countdown_left)), 64, C_GOOD, (cx, y + 8))
+        elif rules.limit_s - rules.time_left < GO_SHOW_S:
+            self._shadowed(screen, texts.TEAM_GO, 48, C_GOOD, (cx, y))
+
     def _draw_outcome(self, screen):
-        """Исход боя остаётся на экране, пока игрок не нажмёт Esc (раньше строка в ленте гасла за 3.5 с)."""
+        """Исход боя остаётся на экране, пока игрок не нажмёт Esc."""
         outcome = self.rules.outcome
         if outcome is None:
             return
-        text, color = {"win": (texts.TEAM_WIN, C_GOOD),
-                       "lose": (texts.TEAM_LOSE, C_BAD),
-                       "draw": (texts.TEAM_DRAW, C_DIM)}[outcome]
+        by_time = self.rules.by_time
+        text, color = {
+            "win": (texts.TEAM_WIN_TIME if by_time else texts.TEAM_WIN, C_GOOD),
+            "lose": (texts.TEAM_LOSE_TIME if by_time else texts.TEAM_LOSE, C_BAD),
+            "draw": (texts.TEAM_DRAW_TIME if by_time else texts.TEAM_DRAW, C_DIM),
+        }[outcome]
         hint = texts.TEAM_OUTCOME_HINT.format(key=key_label(Action.CANCEL))
         cx = screen.get_width() // 2
         y = int(screen.get_height() * OUTCOME_Y_K)
-        for line, size, col, dy in ((text, 34, color, 0), (hint, 20, C_DIM, 40)):
-            shadow = get_text(line, size, (0, 0, 0))
-            label = get_text(line, size, col)
-            screen.blit(shadow, shadow.get_rect(center=(cx + 2, y + dy + 2)))
-            screen.blit(label, label.get_rect(center=(cx, y + dy)))
+        self._shadowed(screen, text, 34, color, (cx, y))
+        self._shadowed(screen, hint, 20, C_DIM, (cx, y + 40))
 
 MODE_HUDS = {MODE_SURVIVAL: SurvivalHud, MODE_TEAM: TeamHud}
 
