@@ -4,16 +4,18 @@ import math
 from engine import VehicleCommand, PX_PER_M, heading_vector, bearing_deg
 from .intent import Intent
 from .gunner import GunnerMixin
-from .chooser import ChooserMixin
+from .chooser import ChooserMixin, FRONT_SLOW_K
 from .maneuver import ManeuverMixin
+from .teamwork import TeamworkMixin
 from .movement.navigator import Navigator
 from .movement.steering import steer_to, StuckGuard
 from .tactics.gunnery import lead_point, preferred_distance_m, best_hull_heading
 from .tactics.breach import BreachPlanner
 from .tactics.cover_planner import CoverPlanner, COVER_RETRY_S
+from .tactics.flanking import FlankPlanner
 from .tactics.positioning import FirePositionPlanner, has_line
 from .team.avoidance import AllyAvoider, approach_limit
-from .team.roles import ROLE_PROFILES
+from .team.roles import ROLE_PROFILES, FRONT_ROLES, Role
 
 FLANK_GIVEUP_S = 14.0        # дольше этого к позиции не пробиваемся
 FLANK_COOLDOWN_S = 8.0       # пауза в обходах после неудачи
@@ -24,7 +26,8 @@ ENGAGE_NEAR_K = 0.6          # ближе engage * этого: сдаём наз
 SLOT_FAR_K = 2.0             # дальше engage * этого едем к своему сектору
 SLOT_RING_K = 1.2
 
-class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
+
+class BotBrain(TeamworkMixin, ManeuverMixin, ChooserMixin, GunnerMixin):
     def __init__(self, arch, skill, rng):
         self.arch, self.skill, self.rng = arch, skill, rng
         self.profile = ROLE_PROFILES[arch.role]
@@ -35,6 +38,7 @@ class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
         self.cover = CoverPlanner(self.nav)
         self.breach = BreachPlanner()
         self.firepos = FirePositionPlanner()
+        self.flank = FlankPlanner(rng)
         self._clock = 0.0
         self._hold = 0.0
         self._think_in = rng.uniform(0.0, 1.0 / skill.think_hz)
@@ -50,6 +54,13 @@ class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
         self._banned = ()
         self._m_key = None
         self._m = None
+        # отход и кружение
+        self._retreat_why = ""
+        self._retreat_t = 0.0
+        self._retreat_pt = None
+        self._crossfire_until = 0.0
+        self._stage_t = 0.0
+        self._orbit_block_until = 0.0
 
     def on_target_changed(self):
         """Всё, что было посчитано про старую цель, больше не годится."""
@@ -57,12 +68,15 @@ class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
             self._stop_breach()
         elif self.intent is Intent.COVER:
             self.cover.abort(COVER_RETRY_S)
-        self.intent = Intent.ADVANCE
+        if self.intent is not Intent.RETREAT:        # отход от цели не зависит
+            self.intent = Intent.ADVANCE
         self._hold = self._think_in = 0.0
         self._react_left = None
         self._futile_t = self._flank_t = self._flank_block_until = 0.0
+        self._stage_t = 0.0
         self._keep_px = 0.0
         self._m_key = None
+        self.flank.reset()
         self.firepos.invalidate()
         self.nav.invalidate()
 
@@ -76,7 +90,7 @@ class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
         self._clock += dt
         self._hold -= dt
         self._think_in -= dt
-        for part in (self.nav, self.cover, self.breach, self.firepos):
+        for part in (self.nav, self.cover, self.breach, self.firepos, self.flank):
             part.tick(dt)
         if self._think_in <= 0.0:
             self._think_in += 1.0 / self.skill.think_hz
@@ -92,8 +106,10 @@ class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
             if off != 0.0:
                 heading = me.hull_angle + off
 
-        heading, go = self.avoid.adjust(dt, me, heading, self._go, ctx)
-        if go * self._go > 0.0:              # не трогаем, если уже тормозим перед союзником
+        # при обходе цель тоже препятствие, в остальных случаях к ней подъезжаем
+        ignore = None if self.intent is Intent.FLANK else enemy
+        heading, go = self.avoid.adjust(dt, me, heading, self._go, ctx, ignore)
+        if go * self._go > 0.0:
             go = approach_limit(me, heading, go, ctx, enemy, self._keep_px)
         throttle, steer = steer_to(me, heading, go)
         pushing = (throttle != 0.0 or steer != 0.0 or self.nav.stranded) and not me.stunned
@@ -119,6 +135,9 @@ class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
         board = ctx.board
         focus = board.focus(enemy) if board is not None else None
 
+        if self._teamwork(me, enemy, ctx, tick):
+            return
+
         if self.intent is Intent.BREACH:
             if self.breach.finished():
                 self._stop_breach()
@@ -129,6 +148,9 @@ class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
         if self.intent is Intent.COVER and self._run_cover(me, enemy, ctx, dist, tick):
             return
 
+        if self._orbit(me, enemy, ctx, dist, tick):
+            return
+
         arrived = self.intent is Intent.FLANK and self._in_position(self._seen_from(me, enemy))
         if self.intent is Intent.FLANK:
             self._flank_t += tick
@@ -137,10 +159,10 @@ class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
                 self._hold = 0.0
 
         if self._hold <= 0.0 or arrived or (futile and self.intent in (Intent.ENGAGE, Intent.ADVANCE)):
-            intent = self._choose(me, enemy, dist, engage, futile, focus)
+            intent = self._choose(me, enemy, dist, engage, futile, focus, board)
             if intent is Intent.COVER and not self.cover.begin(me, enemy, ctx):
                 self.cover.block(COVER_RETRY_S)
-                intent = self._choose(me, enemy, dist, engage, futile, focus)
+                intent = self._choose(me, enemy, dist, engage, futile, focus, board)
             if intent is not self.intent:
                 self.nav.invalidate()
                 self.firepos.invalidate()
@@ -168,11 +190,28 @@ class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
                 sx, sy = heading_vector(slot)
                 goal = (enemy.x + sx * engage * SLOT_RING_K, enemy.y + sy * engage * SLOT_RING_K)
 
-        # видим врага и уже достаточно близко: дальше не едем
-        if self.intent in (Intent.ADVANCE, Intent.ENGAGE) and has_line(ctx, me, enemy):
+        # фланговый идёт в тыл через край строя, а не через центр
+        detour = False
+        if self.arch.role is Role.FLANKER and self.intent in (Intent.ADVANCE, Intent.ENGAGE, Intent.FLANK):
+            point = self.flank.wing_point(me, enemy, ctx)
+            if point is not None:
+                goal, go, detour = point, 1.0, True
+
+        front = self.arch.role in FRONT_ROLES
+        outnumbered = board is not None and board.outnumbered
+        # передовая не пятится от медленных
+        if front and not outnumbered and go < 0.0 and enemy.spec.v_avg <= me.spec.v_avg * FRONT_SLOW_K:
+            go = 0.0
+
+        # исправление 5.5: останавливаемся, только если реально СБЛИЖАЕМСЯ с врагом
+        closing = math.hypot(goal[0] - enemy.x, goal[1] - enemy.y) < dist - PX_PER_M
+        if outnumbered and closing and go > 0.0 and dist <= me.spec.SHELL_RANGE_PX:
+            go = 0.0                                      # в меньшинстве вперёд не лезем
+
+        if self.intent in (Intent.ADVANCE, Intent.ENGAGE) and not detour and has_line(ctx, me, enemy):
             self._keep_px = max(engage * self.profile.keep_k,
                                 me.spec.SHELL_RANGE_PX * self.profile.range_k)
-            if go > 0.0 and dist <= self._keep_px:
+            if go > 0.0 and closing and dist <= self._keep_px:
                 go = 0.0
 
         want = bearing_deg(me.x, me.y, *goal)
@@ -182,10 +221,14 @@ class BotBrain(ManeuverMixin, ChooserMixin, GunnerMixin):
                 return
             want, go = res
         elif go == 0.0 and self.intent in (Intent.ENGAGE, Intent.ADVANCE):
+            want = bearing_deg(me.x, me.y, enemy.x, enemy.y)
             if self._try_breach(me, ctx, want, dist):
                 return
             if me.spec.TURRET_ARC_DEG >= 360.0:
-                want = best_hull_heading(me, enemy, want)
+                face = enemy
+                if front:                                     # лоб самому опасному
+                    face = self._menace(me, ctx) or enemy
+                want = best_hull_heading(me, face, bearing_deg(me.x, me.y, face.x, face.y))
         if go < 0.0 and Navigator.rear_blocked(me, ctx):
             go = 0.0
         self._heading, self._go = want, go

@@ -90,6 +90,7 @@ class DebugOverlay:
             f"turn x{t.mods.turn_k:.2f} blast x{t.mods.blast_taken_k:.2f}",
             f"Upgrades: {self._upgrades()}",
             f"Bot hulls: {self._bot_hulls()}",
+            f"AI: {self._intents()}",
             f"Arty: {self._arty_status()}  shells in flight {len(self.effects.artillery_shells)}",
         ] + self._round_lines() + self._ram_lines()
 
@@ -220,5 +221,16 @@ class DebugOverlay:
         for b in self.fleet.bots:
             kind = b.brain.arch.kind                       # есть у обоих мозгов
             name = b.tank.spec.HULL_CLASS.name if kind is VehicleKind.MBT else kind.name
+            counts[name] += 1
+        return "  ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "-"
+
+    def _intents(self):
+        """Сколько ботов чем заняты."""
+        counts = Counter()
+        for b in self.fleet.bots:
+            name = b.brain.intent.name
+            why = getattr(b.brain, "_retreat_why", "")
+            if why:
+                name += f"({why})"
             counts[name] += 1
         return "  ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "-"

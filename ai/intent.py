@@ -7,3 +7,5 @@ class Intent(Enum):
     FLANK = auto()
     BREACH = auto()      # ломать стену, которая мешает
     COVER = auto()       # спрятаться и ждать
+    ORBIT = auto()       # кружить вокруг жертвы
+    RETREAT = auto()     # отход: перекрёстный огонь, ранение, меньшинство

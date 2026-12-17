@@ -1,7 +1,7 @@
 """ai/team/board.py — доска команды: секторы вокруг целей, ось фронта, передовая, угрозы, общая цель."""
 import math
 
-from engine import PX_PER_M, bearing_deg, clamp, shortest_angle_diff
+from engine import PX_PER_M, WORLD, bearing_deg, clamp, shortest_angle_diff
 from ..tactics.cover import attention
 from .roles import FRONT_ROLES, role_of
 
@@ -9,6 +9,12 @@ SEP_MIN_DEG, SEP_MAX_DEG = 35.0, 90.0
 SUPPORT_BACK_M = 6.0         # поддержка стоит не ближе этого к врагу, чем самый передний боец фронта
 RALLY_BACK_M = 12.0          # точка сбора: так далеко позади центра фронта
 SHARED_HP_M = 15.0           # общая цель: на сколько условных метров «ближе» кажется раненый враг
+PINNED_DEG = 25.0            # башня врага смотрит на бойца фронта
+ENGAGED_M = 60.0             # фронт «в деле», если он ближе этого к цели
+OUTNUMBERED_ENTER_K = 0.67   # своих не больше этой доли врагов: меньшинство
+OUTNUMBERED_EXIT_K = 0.85
+REGROUP_BACK_M = 12.0
+REGROUP_BROKEN_M = 15.0      # враг добрался до точки сбора: выбираем новую
 
 def _center(tanks):
     if not tanks:
@@ -17,6 +23,7 @@ def _center(tanks):
     return sum(t.x for t in tanks) / n, sum(t.y for t in tanks) / n
 
 class TeamBoard:
+
     def __init__(self, team):
         self.team = team
         self.own_center = None       # центр своей стороны (px мира)
@@ -29,6 +36,8 @@ class TeamBoard:
         self._focus = {}
         self._fronts = []
         self._threat = {}
+        self.outnumbered = False
+        self.regroup_point = None
 
     # ---------- запросы ----------
     def slot(self, brain):
@@ -71,6 +80,42 @@ class TeamBoard:
             return point
         return point[0] - self.axis[0] * over, point[1] - self.axis[1] * over
 
+    def pinned(self, me, foe):
+        """Занят ли враг кем-то из нашего фронта (кроме me)."""
+        for t in self._fronts:
+            if t is me:
+                continue
+            off = shortest_angle_diff(bearing_deg(foe.x, foe.y, t.x, t.y), foe.turret_angle)
+            if abs(off) <= PINNED_DEG:
+                return True
+        return False
+
+    def front_engaged(self, me, foe):
+        """Есть ли боец фронта (кроме me) рядом с целью."""
+        reach = ENGAGED_M * PX_PER_M
+        return any(t is not me and math.hypot(t.x - foe.x, t.y - foe.y) <= reach
+                   for t in self._fronts)
+
+    def _check_numbers(self, mine, foes):
+        """Меньшинство и точка сбора. Точка фиксируется, иначе команда пятилась бы бесконечно."""
+        n, m = len(mine), len(foes)
+        if m >= 2 and 0 < n <= m * OUTNUMBERED_ENTER_K:
+            self.outnumbered = True
+        elif m < 2 or n >= m * OUTNUMBERED_EXIT_K:
+            self.outnumbered = False
+
+        if not self.outnumbered or n < 2:
+            self.regroup_point = None
+            return
+        point = self.regroup_point
+        broken = REGROUP_BROKEN_M * PX_PER_M
+        if point is None or any(math.hypot(f.x - point[0], f.y - point[1]) < broken for f in foes):
+            back = REGROUP_BACK_M * PX_PER_M
+            x = self.own_center[0] - self.axis[0] * back
+            y = self.own_center[1] - self.axis[1] * back
+            hw, hh = WORLD.half_w_px * 0.95, WORLD.half_h_px * 0.95
+            self.regroup_point = (clamp(x, -hw, hw), clamp(y, -hh, hh))
+
     # ---------- кадр ----------
     def update(self, fleet):
         """Раз в кадр до мозгов."""
@@ -112,6 +157,8 @@ class TeamBoard:
             self.shared_target = min(
                 foes, key=lambda f: math.hypot(f.x - ox, f.y - oy) / PX_PER_M
                                     - SHARED_HP_M * (1.0 - f.hp / f.max_hp))
+
+        self._check_numbers(mine, foes)
 
     # ---------- секторы (без изменений) ----------
     def _watch(self, target, bots):

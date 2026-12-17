@@ -4,6 +4,7 @@ import math
 from engine import shortest_angle_diff, bearing_deg, clamp
 from .intent import Intent
 from .tactics.gunnery import evaluate_matchup, outflank_feasibility
+from .team.roles import FRONT_ROLES
 
 INTENT_STICKY = 0.4          # бонус к баллу текущего намерения (против дрожания решений)
 IN_RANGE_K = 1.3             # «в зоне боя»: дистанция не больше engage * этого
@@ -26,6 +27,8 @@ COVER_FEAR_LOW_HP_K = 2.5    # плюс растёт по мере падени�
 COVER_FEAR_TRAPPED = 2.5     # бить нечем, а обходить уже некуда
 COVER_BASE = -1.0
 SQUAD_FLANK_BONUS = 1.0      # игрок занят другим ботом: заходить сбоку выгоднее
+FRONT_SLOW_K = 1.1           # враг не быстрее меня * это: фронту от него прятаться незачем
+OUTNUMBERED_FEAR = 2.0       # в меньшинстве охотнее уходим в укрытие
 
 class ChooserMixin:
 
@@ -47,7 +50,7 @@ class ChooserMixin:
             self._m = evaluate_matchup(me, enemy)
         return self._m
 
-    def _choose(self, me, enemy, dist, engage, futile, focus=None):
+    def _choose(self, me, enemy, dist, engage, futile, focus=None, board=None):
         m = self._matchup(me, enemy)
         seen_from = self._seen_from(me, enemy)
         flanked = seen_from > FLANKED_ANGLE_DEG
@@ -73,7 +76,12 @@ class ChooserMixin:
             if not in_position:
                 scores[Intent.FLANK] += FUTILE_FLANK_BONUS
 
-        if self.cover.available and dist <= enemy.spec.SHELL_RANGE_PX * COVER_REACH_K:
+        outnumbered = board is not None and board.outnumbered
+        stubborn = (self.arch.role in FRONT_ROLES and not outnumbered
+                    and enemy.spec.v_avg <= me.spec.v_avg * FRONT_SLOW_K)
+
+        if (self.cover.available and not stubborn
+                and dist <= enemy.spec.SHELL_RANGE_PX * COVER_REACH_K):
             fear = COVER_FEAR_DUEL_K * max(0.0, -duel)
             low = self.arch.retreat_hp
             hp_frac = me.hp / me.max_hp if me.max_hp > 0 else 1.0
@@ -81,9 +89,14 @@ class ChooserMixin:
                 fear += COVER_FEAR_LOW_HP + COVER_FEAR_LOW_HP_K * (1.0 - hp_frac / low)
             if futile and flanked:
                 fear += COVER_FEAR_TRAPPED
+            if outnumbered:
+                fear += OUTNUMBERED_FEAR
             scores[Intent.COVER] = self.arch.cover_bias + fear + COVER_BASE
 
-        if focus is not None and focus is not me and not flank_blocked:
+        busy = focus is not None and focus is not me
+        if board is not None and board.pinned(me, enemy):
+            busy = True
+        if busy and not flank_blocked:
             scores[Intent.FLANK] += SQUAD_FLANK_BONUS
         if self.intent in scores:
             scores[self.intent] += INTENT_STICKY
