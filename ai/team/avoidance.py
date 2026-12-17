@@ -89,20 +89,20 @@ def approach_limit(me, heading, go, ctx, target=None, keep_px=0.0):
     fwd = 1.0 if go > 0.0 else -1.0
     dx, dy = heading_vector(heading)
     dx, dy = dx * fwd, dy * fwd
-    mx, my, _, half_l, _ = me.hull_obb()
+    mx, my, half_w, half_l, _ = me.hull_obb()
     vx, vy = me.velocity_px()
     speed = max(0.0, (vx * dx + vy * dy) / PX_PER_M)        # м/с в сторону движения
     decel = me.spec.decel_brake / 3.6 * BRAKE_SAFETY
 
     cap = math.inf
     for foe in ctx.fleet.enemies_of(me):
-        fx, fy, _, foe_l, _ = foe.hull_obb()
+        fx, fy, foe_w, foe_l, _ = foe.hull_obb()
         px, py = fx - mx, fy - my
         along = px * dx + py * dy
         if along <= 0.0:
             continue
         safe = math.inf
-        if abs(py * dx - px * dy) < half_l + foe_l:          # корпус прямо по курсу
+        if abs(py * dx - px * dy) < half_w + foe_w + 1.0 * PX_PER_M:          # корпус прямо по курсу
             safe = (along - half_l - foe_l) / PX_PER_M - ENEMY_GAP_M
         dist = math.hypot(px, py)
         if foe is target and keep_px > 0.0 and along > 0.5 * dist:

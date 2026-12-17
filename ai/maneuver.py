@@ -3,6 +3,7 @@ import math
 
 from engine import shortest_angle_diff, clamp, PX_PER_M, heading_vector, bearing_deg
 from .intent import Intent
+from .team.roles import BACK_ROLES
 from .tactics.cover_planner import COVER_RETRY_S
 from .tactics.gunnery import shot_fraction_now, NO_DAMAGE
 from .tactics.positioning import has_line
@@ -120,15 +121,30 @@ class ManeuverMixin:
         return self._futile_t >= FUTILE_REACT_S
 
     def _standoff(self, me, enemy, ctx, dist, engage, goal, go):
-        """Дальнобойный держит дистанцию и ищет позицию с чистой линией огня."""
+        """Дальнобойный держит дистанцию и ищет позицию с чистой линией огня. Поддержка не выезжает вперёд строя."""
         foe = (enemy.x, enemy.y)
-        if has_line(ctx, me, enemy) and dist <= engage * STANDOFF_FAR_K:
+        back = self.arch.role in BACK_ROLES
+        board = ctx.board
+        limit = board.support_limit(me) if (back and board is not None) else None
+        ahead = limit is not None and board.depth(me.x, me.y) > limit  # уже стою впереди передовой
+        if has_line(ctx, me, enemy) and dist <= engage * STANDOFF_FAR_K and not ahead:
             return foe, (-1.0 if dist < engage * STANDOFF_NEAR_K else 0.0)
-        slot = ctx.board.slot(self) if ctx.board is not None else None
+        slot = board.slot(self) if board is not None else None
         aspect = self._flank_side * self.arch.aspect_deg if self.intent is Intent.FLANK else None
-        spot = self.firepos.get(me, enemy, ctx, engage, slot_deg=slot, aspect_deg=aspect)
+        spot = self.firepos.get(me, enemy, ctx, engage, slot_deg=slot, aspect_deg=aspect, back_only=back)
         if spot is None:
-            return goal, go
+            return self._fall_back(me, enemy, board, engage, goal, go) if back else (goal, go)
         if math.hypot(spot[0] - me.x, spot[1] - me.y) < STANDOFF_ARRIVE_M * PX_PER_M:
             return foe, 0.0
         return spot, 1.0
+
+    def _fall_back(self, me, enemy, board, engage, goal, go):
+        """Позиции нет: поддержка отходит к своим, а не едет на врага. Своих нет: отходим на желаемую дистанцию."""
+        home = board.rally_point(me) if board is not None else None
+        if home is None:
+            dx, dy = me.x - enemy.x, me.y - enemy.y
+            d = math.hypot(dx, dy) or 1.0
+            home = (enemy.x + dx / d * engage, enemy.y + dy / d * engage)
+        if math.hypot(home[0] - me.x, home[1] - me.y) < STANDOFF_ARRIVE_M * PX_PER_M:
+            return (enemy.x, enemy.y), 0.0  # дома: стоим лицом к врагу
+        return home, 1.0

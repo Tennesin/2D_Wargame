@@ -27,6 +27,7 @@ RETREAT_TURN_COST_M = 0.15   # «цена» одного градуса откл
 WORLD_MARGIN_M = 8.0     # путевые точки не ставим ближе этого к краю мира
 READY_S = 2.0            # перезарядка кончается меньше чем через столько секунд: считаем орудие готовым
 HOLD_MIN_S = 1.0         # минимальное время удержания намерения (против дрожания решений)
+EXPOSED_SLACK_M = 4.0
 
 # --- огонь ---
 FIRE_MIN_K = 1.05        # стреляем, только если точка упреждения дальше мёртвой зоны * этого
@@ -124,7 +125,12 @@ class ArtilleryBrain:
         dist = math.hypot(enemy.x - me.x, enemy.y - me.y)
         near = math.hypot(foe.x - me.x, foe.y - me.y)
 
-        intent = self._choose(me, dist, near)
+        board = ctx.board
+        limit = board.support_limit(me) if board is not None else None
+        exposed = (limit is not None
+                   and board.depth(me.x, me.y) > limit + EXPOSED_SLACK_M * PX_PER_M)
+
+        intent = self._choose(me, dist, near, exposed)
         if intent is not self.intent:
             self.intent = intent
             self._hold = HOLD_MIN_S
@@ -140,18 +146,21 @@ class ArtilleryBrain:
         d = math.hypot(dx, dy)
         ux, uy = (dx / d, dy / d) if d > 1.0 else (0.0, 1.0)
         if retreat:
-            goal = self._retreat_goal(me, foe, ux, uy)
+            home = board.rally_point(me) if board is not None else None
+            goal = self._retreat_goal(me, foe, ux, uy, home)
         else:
-            slot = ctx.board.slot(self) if ctx.board is not None else None
+            slot = board.slot(self) if board is not None else None
             if slot is not None:
                 ux, uy = heading_vector(slot)
             hold = spec.RANGE_MAX_PX * HOLD_K
             goal = self._inside_world(enemy.x + ux * hold, enemy.y + uy * hold)
+            if limit is not None:
+                goal = board.clamp_behind(goal, limit)             # позиция за строем
 
         want = bearing_deg(me.x, me.y, *goal)
         self._heading, self._go = self.nav.drive_to(me, ctx, goal, want, no_breach=True)
 
-    def _choose(self, me, dist, near):
+    def _choose(self, me, dist, near, exposed=False):
         spec = me.spec
         dead, reach = spec.RANGE_MIN_PX, spec.RANGE_MAX_PX
 
@@ -161,6 +170,9 @@ class ArtilleryBrain:
                 return ArtyIntent.RETREAT
         elif near < dead * RETREAT_ENTER_K:
             return ArtyIntent.RETREAT
+
+        if exposed:
+            return ArtyIntent.POSITION
 
         if self._hold > 0.0 and self.intent is not ArtyIntent.RETREAT:
             return self.intent
@@ -178,9 +190,7 @@ class ArtilleryBrain:
         my = WORLD.half_h_px - WORLD_MARGIN_M * PX_PER_M
         return clamp(x, -mx, mx), clamp(y, -my, my)
 
-    def _retreat_goal(self, me, enemy, ux, uy):
-        """Куда отходить. Прямо от игрока; если там край мира (САУ в углу), то вбок:
-        выбираем точку, максимально далёкую от игрока, с небольшим штрафом за поворот."""
+    def _retreat_goal(self, me, enemy, ux, uy, home=None):
         step = RETREAT_STEP_M * PX_PER_M
         best, best_score = None, None
         for deg in (0.0, 45.0, -45.0, 90.0, -90.0):
@@ -189,6 +199,8 @@ class ArtilleryBrain:
             dx, dy = ux * c - uy * s, ux * s + uy * c
             gx, gy = self._inside_world(me.x + dx * step, me.y + dy * step)
             score = math.hypot(gx - enemy.x, gy - enemy.y) - abs(deg) * RETREAT_TURN_COST_M * PX_PER_M
+            if home is not None:
+                score -= 0.5 * math.hypot(gx - home[0], gy - home[1])   # предпочитаем отход в сторону своих
             if best_score is None or score > best_score:
                 best, best_score = (gx, gy), score
         return best

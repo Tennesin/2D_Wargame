@@ -2,16 +2,18 @@
 import math
 
 from engine import PX_PER_M, WORLD, bearing_deg, heading_vector, shortest_angle_diff
+from ..team.threat import danger_at
 
 RING_POINTS = 16            # направлений вокруг цели
 BAND_K = (0.9, 1.0, 1.1)    # доли желаемой дистанции, на которых пробуем точки
 RANGE_K = 0.92              # дальше этой доли дальности снаряда позицию не берём
 WORLD_MARGIN_M = 10.0
-ALLY_GAP_M = 14.0           # ближе к союзнику (или к его позиции) точку не берём
+ALLY_GAP_M = 9.0            # ближе к союзнику (или к его позиции) точку не берём
 TRAVEL_W = 1.0              # цена метра пути
 BAND_W = 20.0               # штраф за отход от точной дистанции (за единицу доли)
 SLOT_W = 0.15               # м за градус отклонения от своего сектора (Squad)
 ASPECT_W = 0.12             # м за градус отклонения от желаемого ракурса (фланг)
+THREAT_W_M = 12.0           # м за единицу угрозы точки (см. team/threat.py)
 KEEP_ENEMY_SHIFT_M = 10.0   # цель ушла дальше этого: позицию пересчитать
 MAX_AGE_S = 3.0
 RETRY_S = 1.0               # пауза после неудачного поиска
@@ -38,24 +40,30 @@ class FirePositionPlanner:
     def invalidate(self):
         self.point = None
 
-    def get(self, me, enemy, ctx, desired_px, need_line=True, slot_deg=None, aspect_deg=None):
-        """Позиция (x, y) или None. aspect_deg: желаемый знаковый ракурс относительно лба цели (+ справа)."""
-        if self.point is not None and self._still_good(me, enemy, ctx, need_line):
+    def get(self, me, enemy, ctx, desired_px, need_line=True, slot_deg=None, aspect_deg=None,
+            back_only=False):
+        """Позиция (x, y) или None. aspect_deg: желаемый знаковый ракурс относительно лба цели (+ справа).
+        back_only: роль поддержки, точка не должна лежать впереди передовой своей команды."""
+        board = ctx.board if back_only else None
+        limit = board.support_limit(me) if board is not None else None
+        if self.point is not None and self._still_good(me, enemy, ctx, need_line, board, limit):
             return self.point
         if self._cooldown > 0.0:
             return None
-        self.point = self._search(me, enemy, ctx, desired_px, need_line, slot_deg, aspect_deg)
+        self.point = self._search(me, enemy, ctx, desired_px, need_line, slot_deg, aspect_deg, board, limit)
         self._age = 0.0
         self._enemy_xy = (enemy.x, enemy.y)
         if self.point is None:
             self._cooldown = RETRY_S
         return self.point
 
-    def _still_good(self, me, enemy, ctx, need_line):
+    def _still_good(self, me, enemy, ctx, need_line, board, limit):
         ex, ey = self._enemy_xy
         if (self._age > MAX_AGE_S
                 or math.hypot(enemy.x - ex, enemy.y - ey) > KEEP_ENEMY_SHIFT_M * PX_PER_M):
             return False
+        if limit is not None and board.depth(*self.point) > limit:
+            return False                                  # передовая ушла назад: точка оказалась впереди
         return not need_line or has_line(ctx, me, enemy, *self.point)
 
     @staticmethod
@@ -68,7 +76,7 @@ class FirePositionPlanner:
                 pts.append(p)
         return pts
 
-    def _search(self, me, enemy, ctx, desired_px, need_line, slot_deg, aspect_deg):
+    def _search(self, me, enemy, ctx, desired_px, need_line, slot_deg, aspect_deg, board, limit):
         ex, ey = enemy.x, enemy.y
         reach = me.spec.SHELL_RANGE_PX * RANGE_K
         radius = min(desired_px, reach)
@@ -76,6 +84,7 @@ class FirePositionPlanner:
         hh = WORLD.half_h_px - WORLD_MARGIN_M * PX_PER_M
         gap2 = (ALLY_GAP_M * PX_PER_M) ** 2
         others = self._others(me, ctx)
+        foes = ctx.fleet.enemies_of(me)
         start = bearing_deg(ex, ey, me.x, me.y)          # от цели в мою сторону
 
         best, best_score = None, None
@@ -89,6 +98,8 @@ class FirePositionPlanner:
                 px, py = ex + dx * r, ey + dy * r
                 if abs(px) > hw or abs(py) > hh:
                     continue
+                if limit is not None and board.depth(px, py) > limit:
+                    continue                              # впереди передовой: поддержке туда нельзя
                 if any((px - ox) ** 2 + (py - oy) ** 2 < gap2 for ox, oy in others):
                     continue
                 hull = me.footprint_at(px, py, bearing_deg(px, py, ex, ey))[0]
@@ -104,6 +115,7 @@ class FirePositionPlanner:
                 if aspect_deg is not None:
                     seen = shortest_angle_diff(ang, enemy.hull_angle)    # + справа от лба цели
                     score += abs(shortest_angle_diff(seen, aspect_deg)) * ASPECT_W
+                score += THREAT_W_M * danger_at(ctx, me, px, py, foes)   # самая дорогая проверка идёт последней
                 if best_score is None or score < best_score:
                     best, best_score = (px, py), score
         return best
