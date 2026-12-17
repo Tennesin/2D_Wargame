@@ -10,7 +10,7 @@ class BotContext(NamedTuple):
     nav: Any                # TerrainNavCache: кэш рельефа для A*
     hazards: Any = None     # HazardBoard: зоны обстрела САУ
     settings: Any = None    # GameSettings: нужен friendly_fire
-    squad: Any = None
+    board: Any = None
 
 STALE_FRAMES = 90
 

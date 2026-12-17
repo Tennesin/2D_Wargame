@@ -19,6 +19,7 @@ PENDING_GO = 0.6             # тяга, пока путь ждёт своей �
 STUCK_MARK_AHEAD_M = 4.0     # на сколько метров впереди ставим пометку «здесь застряли»
 HAZARD_WAIT_PX = 2.5 * PX_PER_M   # у кромки зоны обстрела ближе этого: стоим и ждём падения
 ALLY_PAD_M = 1.5             # запас вокруг корпуса союзника в штрафной зоне
+ENEMY_PAD_M = 4.0
 ALLY_PREDICT_S = 1.5         # куда союзник сдвинется за это время (вторая зона штрафа)
 
 class Navigator:
@@ -117,6 +118,8 @@ class Navigator:
             vx, vy = t.velocity_px()
             if vx or vy:
                 out.append((t.x + vx * ALLY_PREDICT_S, t.y + vy * ALLY_PREDICT_S, r))
+        for t in ctx.fleet.enemies_of(me):
+            out.append((t.x, t.y, t.spec.HULL_REACH_PX + ENEMY_PAD_M * PX_PER_M))
         return tuple(out)
 
     def drive_to(self, me, ctx, goal, want, no_breach=False, on_wall=None):

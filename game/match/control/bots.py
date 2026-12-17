@@ -1,6 +1,7 @@
 """game/match/control/bots.py — кадр ботов: выбор цели, команда от мозга, физика танка, выстрел."""
-from ai import PlanBudget, TerrainNavCache, BotContext, HazardBoard, Squad, TargetSelector
-from engine import VehicleCommand
+from ai import PlanBudget, TerrainNavCache, BotContext, HazardBoard, TargetSelector
+from ai.team.board import TeamBoard
+from engine import VehicleCommand, PLAYER_TEAM, ENEMY_TEAM
 
 PLANS_PER_FRAME = 2          # сколько путей A* можно построить за кадр на всех ботов
 
@@ -11,20 +12,18 @@ class BotController:
         self.budget = PlanBudget(PLANS_PER_FRAME)
         self.nav = TerrainNavCache(game_ctx.terrain)
         self.hazards = HazardBoard(game_ctx.effects, game_ctx.settings, game_ctx.fleet)
-        self.squad = Squad()
         self.selector = TargetSelector()
-        self.ctx = BotContext(game_ctx.targets, game_ctx.terrain, game_ctx.walls,
-                              game_ctx.fleet, self.budget, self.nav,
-                              self.hazards, game_ctx.settings)
-        self.squad_ctx = self.ctx._replace(squad=self.squad)
+        ctx = BotContext(game_ctx.targets, game_ctx.terrain, game_ctx.walls,
+                         game_ctx.fleet, self.budget, self.nav,
+                         self.hazards, game_ctx.settings)
+        self.boards = {team: TeamBoard(team) for team in (PLAYER_TEAM, ENEMY_TEAM)}
+        self.ctxs = {team: ctx._replace(board=board) for team, board in self.boards.items()}
         self._rr = 0
 
     def update(self, dt):
         self.budget.new_frame()
-        player = self.fleet.player
-        solo = player.alive and not self.fleet.allies_of(player)
-        hunters = [b for b in self.fleet.bots if b.tank.team is not player.team] if solo else []
-        self.squad.update(hunters, player)
+        for board in self.boards.values():
+            board.update(self.fleet)
 
         bots = list(self.fleet.bots)
         if bots:
@@ -36,12 +35,11 @@ class BotController:
                 continue
             if tank.tracks.broken and tank.tracks.repair_side is None:
                 tank.start_repair()
-            self.game_ctx.step_vehicle(tank, self._command(dt, bot, solo), dt)
+            self.game_ctx.step_vehicle(tank, self._command(dt, bot), dt)
 
-    def _command(self, dt, bot, solo):
+    def _command(self, dt, bot):
         tank = bot.tank
-        hunter = solo and tank.team is not self.fleet.player.team
-        ctx = self.squad_ctx if hunter else self.ctx
+        ctx = self.ctxs[tank.team]
         previous = bot.target
         enemy = self.selector.pick(dt, bot, self.fleet.enemies_of(tank), ctx)
         if previous is not None and enemy is not previous:

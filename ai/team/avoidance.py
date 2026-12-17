@@ -12,6 +12,8 @@ HARD_GAP_M = 1.0          # просвет меньше этого: стоим
 TOUCH_MS = 0.7            # допустимая скорость сближения вплотную (ниже порога урона тарана)
 BRAKE_MS2 = 2.5           # расчётное торможение (BRAKE_DECEL ≈ 3.3 м/с², берём с запасом)
 SIDE_HOLD_S = 1.5         # сколько секунд помним выбранную сторону объезда
+ENEMY_GAP_M = 3.0          # ближе этого просвета к вражескому корпусу не подъезжаем
+BRAKE_SAFETY = 0.8         # запас к тормозному пути
 
 def _radius(tank):
     s = tank.spec
@@ -79,3 +81,39 @@ class AllyAvoider:
             cap_go = cap_ms * 3.6 / max(me.spec.v_max, 1.0)
             go = fwd * min(abs(go), cap_go)
         return heading, go
+
+def approach_limit(me, heading, go, ctx, target=None, keep_px=0.0):
+    """Ограничивает газ так, чтобы успеть остановиться перед врагом (и на дистанции keep_px от цели)."""
+    if go == 0.0 or me.stunned:
+        return go
+    fwd = 1.0 if go > 0.0 else -1.0
+    dx, dy = heading_vector(heading)
+    dx, dy = dx * fwd, dy * fwd
+    mx, my, _, half_l, _ = me.hull_obb()
+    vx, vy = me.velocity_px()
+    speed = max(0.0, (vx * dx + vy * dy) / PX_PER_M)        # м/с в сторону движения
+    decel = me.spec.decel_brake / 3.6 * BRAKE_SAFETY
+
+    cap = math.inf
+    for foe in ctx.fleet.enemies_of(me):
+        fx, fy, _, foe_l, _ = foe.hull_obb()
+        px, py = fx - mx, fy - my
+        along = px * dx + py * dy
+        if along <= 0.0:
+            continue
+        safe = math.inf
+        if abs(py * dx - px * dy) < half_l + foe_l:          # корпус прямо по курсу
+            safe = (along - half_l - foe_l) / PX_PER_M - ENEMY_GAP_M
+        dist = math.hypot(px, py)
+        if foe is target and keep_px > 0.0 and along > 0.5 * dist:
+            safe = min(safe, (dist - keep_px) / PX_PER_M)
+        if safe != math.inf:
+            cap = min(cap, math.sqrt(2.0 * decel * max(0.0, safe)))
+
+    if cap == math.inf:
+        return go
+    if speed > cap + 0.5:
+        return -fwd                                          # тормозим
+    if cap < 0.3:
+        return 0.0
+    return fwd * min(abs(go), cap * 3.6 / max(me.spec.v_max, 1.0))

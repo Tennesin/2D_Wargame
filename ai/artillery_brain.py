@@ -9,7 +9,7 @@ from .tactics.gunnery import lead_point
 from .team.hazards import friendly_fire_on
 from .movement.navigator import Navigator
 from .movement.steering import steer_to, StuckGuard
-from .team.avoidance import AllyAvoider
+from .team.avoidance import AllyAvoider, approach_limit
 
 class ArtyIntent(Enum):
     POSITION = auto()    # ехать на выгодную дистанцию
@@ -89,6 +89,8 @@ class ArtilleryBrain:
             heading = me.hull_angle + off if off != 0.0 else me.hull_angle
 
         heading, go = self.avoid.adjust(dt, me, heading, self._go, ctx)
+        if go * self._go > 0.0:
+            go = approach_limit(me, heading, go, ctx)
         throttle, steer = steer_to(me, heading, go)
         pushing = (throttle != 0.0 or steer != 0.0 or self.nav.stranded) and not me.stunned
         reversing = self.stuck.update(dt, me, pushing, self.rng)
@@ -117,10 +119,12 @@ class ArtilleryBrain:
             self._heading, self._go = (want, 1.0) if go == 0.0 else (heading, go)
             return
 
-        dx, dy = me.x - enemy.x, me.y - enemy.y          # вектор ОТ игрока КО МНЕ
-        dist = math.hypot(dx, dy)
+        foe = min(ctx.fleet.enemies_of(me), default=enemy,
+                  key=lambda t: (t.x - me.x) ** 2 + (t.y - me.y) ** 2)
+        dist = math.hypot(enemy.x - me.x, enemy.y - me.y)
+        near = math.hypot(foe.x - me.x, foe.y - me.y)
 
-        intent = self._choose(me, dist)
+        intent = self._choose(me, dist, near)
         if intent is not self.intent:
             self.intent = intent
             self._hold = HOLD_MIN_S
@@ -130,30 +134,32 @@ class ArtilleryBrain:
             self._heading, self._go = me.hull_angle, 0.0
             return
 
-        ux, uy = (dx / dist, dy / dist) if dist > 1.0 else (0.0, 1.0)
-        squad = getattr(ctx, "squad", None)
-        slot = squad.slot(self) if squad is not None else None
-        if slot is not None and self.intent is ArtyIntent.POSITION:
-            ux, uy = heading_vector(slot)
-        if self.intent is ArtyIntent.RETREAT:
-            goal = self._retreat_goal(me, enemy, ux, uy)
+        retreat = self.intent is ArtyIntent.RETREAT
+        src = foe if retreat else enemy
+        dx, dy = me.x - src.x, me.y - src.y
+        d = math.hypot(dx, dy)
+        ux, uy = (dx / d, dy / d) if d > 1.0 else (0.0, 1.0)
+        if retreat:
+            goal = self._retreat_goal(me, foe, ux, uy)
         else:
+            slot = ctx.board.slot(self) if ctx.board is not None else None
+            if slot is not None:
+                ux, uy = heading_vector(slot)
             hold = spec.RANGE_MAX_PX * HOLD_K
             goal = self._inside_world(enemy.x + ux * hold, enemy.y + uy * hold)
 
         want = bearing_deg(me.x, me.y, *goal)
-        # стены для САУ глухие (no_breach): ломать их нечем, фугас не пробивает
         self._heading, self._go = self.nav.drive_to(me, ctx, goal, want, no_breach=True)
 
-    def _choose(self, me, dist):
+    def _choose(self, me, dist, near):
         spec = me.spec
         dead, reach = spec.RANGE_MIN_PX, spec.RANGE_MAX_PX
 
         # бегство с гистерезисом: входим при 1.4 мёртвой зоны, выходим при 2.2
         if self.intent is ArtyIntent.RETREAT:
-            if dist <= dead * RETREAT_EXIT_K:
+            if near <= dead * RETREAT_EXIT_K:
                 return ArtyIntent.RETREAT
-        elif dist < dead * RETREAT_ENTER_K:
+        elif near < dead * RETREAT_ENTER_K:
             return ArtyIntent.RETREAT
 
         if self._hold > 0.0 and self.intent is not ArtyIntent.RETREAT:

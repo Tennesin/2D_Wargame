@@ -1,7 +1,9 @@
 """ai/roster/archetypes.py — архетипы: профиль сборки + доктрина поведения."""
 from dataclasses import dataclass, field, replace
+
 from engine import VehicleKind
 from vehicles import TANK_PARAMS, NOSE_FLAT, NOSE_PIKE, SPG_PARAMS
+from ..team.roles import Role
 
 def _reference_weights():
     """Доли ползунков эталона, поделённые на максимальную (самая большая доля становится 1.0)."""
@@ -20,20 +22,21 @@ class Archetype:
     jitter: float = 0.06                # разброс весов у каждого экземпляра
     cover_bias: float = 0.0             # склонность прятаться: 0 лезет напролом, 1 осторожный
     spawn_weight: float = 1.0           # относительная частота появления
-    edge_k: float = 1.0                 # насколько характеристики сдвигают дистанцию боя (0: ровно engage_dist_m)
+    edge_k: float = 1.0                 # насколько характеристики сдвигают дистанцию боя
     aspect_deg: float = 90.0            # куда стремится: 0 лоб, 90 борт, 180 корма
     aspect_tol_deg: float = 30.0        # допуск: в этих пределах бот считается «на позиции»
-    aspect_drive: float = 0.0           # постоянная тяга к позиции (балл намерения FLANK)
+    aspect_drive: float = 0.0           # постоянная тяга к позиции
     damage_band: tuple = (0.5, 0.5)     # где на ползунке урона (0..1 внутри коридора калибра) выбирается значение
     pen_band: tuple = (0.5, 0.5)        # то же для пробития
     emblem: str = ""                    # деталь на башне для узнавания: "" нет, "chevron" и т.д.
     kind: VehicleKind = VehicleKind.MBT # тип техники: ОБТ, ПТ-САУ или САУ
     nose: str = NOSE_FLAT               # нос корпуса
     screen_mm: tuple = (0.0, 0.0)       # (мин, макс) толщины лобовых экранов, мм; кратно шагу ползунка
-    caps: dict = field(default_factory=dict)   # {ключ ползунка: верхний предел значения}; нет ключа = без предела
+    caps: dict = field(default_factory=dict)
     standoff: bool = False              # дальнобойный: держит дистанцию и ищет позицию с линией огня
     length_shift: tuple = (0.0, 0.0)
     ally_color: tuple = (200, 64, 56)  # цвет, если машина в команде игрока
+    role: Role = Role.LINE
 
 @dataclass(frozen=True)
 class Skill:
@@ -67,7 +70,7 @@ BUNKER = Archetype(
     damage_band=(0.80, 1.00), pen_band=(0.80, 1.00), emblem="chevron",
     caps={"gun_caliber_mm": 130, "front_armor_mm": 700, "side_armor_mm": 375,
           "rear_armor_mm": 200, "engine_power_hp": 1800},
-    length_shift=(-6.0, -2.0),
+    length_shift=(-6.0, -2.0), role=Role.ANCHOR,
 )
 
 DESTROYER = Archetype(
@@ -82,7 +85,7 @@ DESTROYER = Archetype(
     damage_band=(0.80, 1.00), pen_band=(0.80, 1.00), emblem="chevron",
     caps={"gun_caliber_mm": 205, "front_armor_mm": 350, "side_armor_mm": 80,
           "rear_armor_mm": 60, "engine_power_hp": 1500},
-    standoff=True, length_shift=(4.0, 10.0),
+    standoff=True, length_shift=(4.0, 10.0), role=Role.SUPPORT,
 )
 
 SCOUT = Archetype(
@@ -97,7 +100,7 @@ SCOUT = Archetype(
     damage_band=(0.00, 0.25), pen_band=(0.40, 0.60),
     caps={"gun_caliber_mm": 105, "front_armor_mm": 150, "side_armor_mm": 100,
           "rear_armor_mm": 60, "engine_power_hp": 3000},
-    length_shift=(-4.0, 2.0),
+    length_shift=(-4.0, 2.0), role=Role.FLANKER,
 )
 
 ASSAULT = Archetype(
@@ -113,7 +116,7 @@ ASSAULT = Archetype(
     kind=VehicleKind.TD, nose=NOSE_PIKE, screen_mm=(15.0, 45.0),
     caps = {"gun_caliber_mm": 155, "front_armor_mm": 550, "side_armor_mm": 120,
         "rear_armor_mm": 75, "engine_power_hp": 2500},
-    length_shift=(-10.0, -4.0),
+    length_shift=(-10.0, -4.0), role=Role.ANCHOR,
 )
 
 SNIPER = Archetype(
@@ -129,7 +132,7 @@ SNIPER = Archetype(
     kind=VehicleKind.TD,
     caps={"gun_caliber_mm": 215, "front_armor_mm": 100, "side_armor_mm": 80,
           "rear_armor_mm": 60, "engine_power_hp": 1800},
-    standoff=True, length_shift=(8.0, 16.0),
+    standoff=True, length_shift=(8.0, 16.0), role=Role.SUPPORT,
 )
 
 ARTILLERY = Archetype(
@@ -140,6 +143,7 @@ ARTILLERY = Archetype(
     engage_dist_m=110.0, flank_bias=0.0,
     jitter=0.06, kind=VehicleKind.SPG,
     caps={key: p.max for key, p in SPG_PARAMS.items()},
+    role=Role.ARTILLERY,
 )
 
 ARCHETYPES = {"universal": UNIVERSAL, "bunker": BUNKER,
