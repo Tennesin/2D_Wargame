@@ -8,15 +8,15 @@ from ui.upgrade_bar import right_zone
 
 CLEARANCE = 12          # зазор до интерфейса, px
 
-def edge_point(width, height, sx, sy, inset):
-    """Точка на рамке экрана (с отступом inset), в которую упирается луч от центра экрана к (sx, sy).
-    Работает и для точки внутри экрана: указатель всё равно ставится у рамки по направлению.
-    Возвращает (x, y, угол в радианах)."""
+def edge_point(width, height, sx, sy, inset, top=None):
+    """Точка на рамке экрана (с отступом inset), в которую упирается луч от центра экрана к (sx, sy)"""
+    top = inset if top is None else max(inset, top)
     cx, cy = width / 2.0, height / 2.0
-    hx, hy = max(1.0, cx - inset), max(1.0, cy - inset)
+    hx = max(1.0, cx - inset)
     dx, dy = sx - cx, sy - cy
     if not dx and not dy:
         dx = 1.0
+    hy = max(1.0, cy - (top if dy < 0 else inset))
     kx = hx / abs(dx) if dx else float("inf")
     ky = hy / abs(dy) if dy else float("inf")
     k = min(kx, ky)

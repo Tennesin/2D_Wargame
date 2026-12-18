@@ -20,12 +20,13 @@ BAR_BORDER = (10, 20, 50)
 LABEL_OFFSET = 30            # на сколько подпись дистанции глубже значка, px
 
 class BotMarkers:
-    def __init__(self, fleet, camera, shape_of, focus=None):
+    def __init__(self, fleet, camera, shape_of, focus=None, top_reserved=None):
         """shape_of(tank) -> название формы значка; focus() -> чьими глазами смотрим."""
         self.fleet = fleet
         self.camera = camera
         self.shape_of = shape_of
         self.focus = focus
+        self.top_reserved = top_reserved
         self._icons = {}
 
     def _icon(self, tank, ally):
@@ -35,6 +36,11 @@ class BotMarkers:
             icon = self._icons[key] = make_team_icon(key[0], ICON_SIZE, ALLY_FILL if ally else FILL)
         return icon
 
+    def _top(self):
+        """Выше этой линии (экранный y) значки не ставим: там баннер."""
+        reserved = self.top_reserved() if self.top_reserved is not None else 0
+        return EDGE_INSET if not reserved else max(EDGE_INSET, reserved + ICON_SIZE // 2 + 6)
+
     def draw(self, screen):
         if not BOT_MARKERS_ENABLED:
             return
@@ -42,6 +48,7 @@ class BotMarkers:
         cx, cy = w / 2.0, h / 2.0
         hx, hy = cx - EDGE_INSET, cy - EDGE_INSET
         zoom = self.camera.zoom
+        top = self._top()
         viewer = self.focus() if self.focus is not None else self.fleet.player
 
         for bot in self.fleet.bots:
@@ -52,16 +59,15 @@ class BotMarkers:
             ally = t.team is viewer.team
             icon = self._icon(t, ally)
 
-            if abs(sx - cx) <= hx and abs(sy - cy) <= hy:
-                # бот в кадре: значок над танком, под ним полоска здоровья
-                my = sy - marker_lift_px(t, zoom)
+            if abs(sx - cx) <= hx and top <= sy <= h - EDGE_INSET:
+                my = max(sy - marker_lift_px(t, zoom), top)        # значок не заходит под баннер
                 rect = icon.get_rect(center=(round(sx), round(my)))
                 screen.blit(icon, rect)
                 self._hp_bar(screen, sx, rect.bottom + BAR_GAP, t)
                 continue
 
             # бот за экраном: значок у края и дистанция чуть глубже
-            px, py, ang = edge_point(w, h, sx, sy, EDGE_INSET)
+            px, py, ang = edge_point(w, h, sx, sy, EDGE_INSET, top)
             screen.blit(icon, icon.get_rect(center=(round(px), round(py))))
 
             dist_m = math.hypot(t.x - viewer.x, t.y - viewer.y) / PX_PER_M

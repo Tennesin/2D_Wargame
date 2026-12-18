@@ -46,9 +46,10 @@ class ArtilleryStats:
     range_min_px: float        # мёртвая зона вокруг САУ
     range_max_px: float        # максимальная дальность
     caliber_mm: float
-    edge_k: float = 0.25       # доля урона на границе внешнего радиуса (combat/artillery.py)
+    edge_k: float = 0.25       # доля урона на границе внешнего радиуса
     wall_k: float = 1.5        # множитель урона по стенам
     armor_ref_mm: float = 50.0 # опорная броня для ослабления урона в кольце
+    penetration: float = 0.0   # пробитие, мм (пока только для интерфейса)
 
 @dataclass
 class Shot:

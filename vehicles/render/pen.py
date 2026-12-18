@@ -31,6 +31,7 @@ GUN = (112, 110, 105)
 GUN_LIGHT = (150, 147, 140)
 GUN_DARK = (62, 60, 56)
 EMBLEM_COLOR = (245, 215, 80)
+EMBLEM_PLAYER_COLOR = (205, 40, 40)
 
 PAINT_K = 0.55                           # насколько сильно корпус и башня подкрашиваются цветом команды
 def apply_paint(color, paint):

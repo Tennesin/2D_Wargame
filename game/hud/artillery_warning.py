@@ -26,12 +26,13 @@ EDGE_INSET = 40                                # отступ указателя
 EDGE_SIZE = 15
 
 class ArtilleryWarning:
-    def __init__(self, effects, camera, viewer=None, settings=None):
+    def __init__(self, effects, camera, viewer=None, settings=None, top_reserved=None):
         """viewer: функция без аргументов, возвращающая технику, чьими глазами смотрим."""
         self.effects = effects
         self.camera = camera
         self.viewer = viewer
         self.settings = settings
+        self.top_reserved = top_reserved
         self._alpha = AlphaLayer()
 
     def _is_harmless(self, shell):
@@ -93,10 +94,11 @@ class ArtilleryWarning:
             draw_triangle(screen, tip_x - ux * size, tip_y - uy * size, ang, size, RED, RED_DARK, width=2)
 
     # ---------- указатель у края ----------
-    @staticmethod
-    def _draw_edge(screen, shell, sx, sy):
+    def _draw_edge(self, screen, shell, sx, sy):
         w, h = screen.get_size()
-        px, py, ang = edge_point(w, h, sx, sy, EDGE_INSET)
+        reserved = self.top_reserved() if self.top_reserved is not None else 0
+        top = reserved + EDGE_SIZE + 6 if reserved else None
+        px, py, ang = edge_point(w, h, sx, sy, EDGE_INSET, top)
         draw_triangle(screen, px, py, ang, EDGE_SIZE, EDGE_FILL, EDGE_DARK)
         label = get_text(f"{shell.time_left:.0f} с", FONT_SIZE_LABEL, EDGE_TEXT)
         off = EDGE_SIZE + 16

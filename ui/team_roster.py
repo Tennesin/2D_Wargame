@@ -26,6 +26,15 @@ BAR_BORDER = (10, 14, 20)
 FRAME_PLAYER = (240, 240, 240)       # рамка вокруг своего значка
 FRAME_WATCHED = (255, 220, 80)       # рамка вокруг значка, за которым идёт наблюдение
 
+BANNER_COLOR = (62, 40, 26)          # тёмно-коричневый
+BANNER_EDGE = (28, 18, 10)
+BANNER_PAD_X = 14                    # от края полосок до боковой стороны низа трапеции (и до значков)
+BANNER_SLANT = 18                    # на сколько верх трапеции шире её низа с каждой стороны
+BANNER_PAD_Y = 6                     # от полосок до низа трапеции
+TRAP_BOTTOM = BAR_TOP + BAR_H + BANNER_PAD_Y
+TOP = TRAP_BOTTOM + FRAME_PAD + 2    # верх значков (рамка игрока уходит вверх на FRAME_PAD)
+ROW_PAD = 8                          # под полосками значков
+
 class RosterEntry(NamedTuple):
     shape: str                       # название формы значка (см. team_icons.SHAPES)
     alive: bool                      # False: значок затухает, полоски не рисуются
@@ -52,6 +61,35 @@ class TeamRoster:
     def bottom(self):
         """Нижняя граница плашки: от неё лента сообщений начинает свои строки."""
         return TOP + ICON + HP_GAP + HP_H + BAR_GAP + RELOAD_H
+
+    @property
+    def banner_bottom(self):
+        """Нижняя граница всего баннера: от неё лента сообщений и указатели у края."""
+        return self.bottom + ROW_PAD
+
+    def _banner_rect(self):
+        """Прямоугольный баннер со значками (продолжение трапеции). Ширина не зависит от числа живых."""
+        n = max(len(self.allies), len(self.foes), 1)
+        span = CENTER_GAP // 2 + n * ICON + (n - 1) * GAP
+        hw = span + BANNER_PAD_X
+        cx = self._width // 2
+        return pygame.Rect(cx - hw, TRAP_BOTTOM - 1, 2 * hw, self.banner_bottom - TRAP_BOTTOM + 1)
+
+    def _trap_points(self):
+        left, right = self.bars.geometry(self._width)
+        lo_l, lo_r = left.left - BANNER_PAD_X, right.right + BANNER_PAD_X
+        return [(lo_l - BANNER_SLANT, 0), (lo_r + BANNER_SLANT, 0),
+                (lo_r, TRAP_BOTTOM), (lo_l, TRAP_BOTTOM)]
+
+    def _draw_banner(self, screen):
+        pts = self._trap_points()
+        pygame.draw.polygon(screen, BANNER_COLOR, pts)
+        pygame.draw.polygon(screen, BANNER_EDGE, pts, 2)
+        rect = self._banner_rect()
+        pygame.draw.rect(screen, BANNER_COLOR, rect)              # перекрывает низ трапеции: баннеры слиты
+        pygame.draw.line(screen, BANNER_EDGE, rect.topleft, rect.bottomleft, 2)
+        pygame.draw.line(screen, BANNER_EDGE, rect.bottomleft, rect.bottomright, 2)
+        pygame.draw.line(screen, BANNER_EDGE, rect.topright, rect.bottomright, 2)
 
     def set_entries(self, allies, foes):
         self.allies = list(allies)
@@ -85,7 +123,13 @@ class TeamRoster:
 
     # ---------- интерфейс слоя (чтобы мир под значками не ловил мышь и не показывал свою сводку) ----------
     def covers(self, pos):
-        return self._hovered(pos) is not None
+        if self._hovered(pos) is not None:
+            return True
+        if self._width <= 0:
+            return False
+        pts = self._trap_points()
+        top_rect = pygame.Rect(pts[0][0], 0, pts[1][0] - pts[0][0], TRAP_BOTTOM)
+        return top_rect.collidepoint(pos) or self._banner_rect().collidepoint(pos)
 
     def cancel_drag(self):
         pass
@@ -111,6 +155,7 @@ class TeamRoster:
 
     def draw(self, screen):
         self._width = screen.get_width()
+        self._draw_banner(screen)
         self.bars.draw(screen, ALLY_COLOR, FOE_COLOR)
         for x, entry, ally in self._slots():
             self._draw_entry(screen, entry, x, ally)

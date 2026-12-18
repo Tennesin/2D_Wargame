@@ -29,12 +29,17 @@ class TeamBars:
         """Суммарное HP живых машин каждой команды и общий масштаб."""
         self.ally_hp, self.foe_hp, self.scale = ally_hp, foe_hp, max(scale, 1.0)
 
-    def draw(self, screen, ally_color, foe_color):
-        w = screen.get_width()
-        cx = w // 2
-        half = int(clamp(w // 2 - SIDE_MARGIN - CENTER_GAP // 2, 40, MAX_HALF_W))
+    @staticmethod
+    def geometry(width):
+        """(левая полоска, правая полоска) для окна шириной width."""
+        cx = width // 2
+        half = int(clamp(width // 2 - SIDE_MARGIN - CENTER_GAP // 2, 40, MAX_HALF_W))
         left = pygame.Rect(cx - CENTER_GAP // 2 - half, BAR_TOP, half, BAR_H)
         right = pygame.Rect(cx + CENTER_GAP // 2, BAR_TOP, half, BAR_H)
+        return left, right
+
+    def draw(self, screen, ally_color, foe_color):
+        left, right = self.geometry(screen.get_width())
 
         diff = self.ally_hp - self.foe_hp
         ally_stripes = diff > -EQUAL_EPS         # своя команда не отстаёт
@@ -69,7 +74,10 @@ class TeamBars:
         x = -h - 2 * period + (shift if anchor_right else -shift)
         while x < rect.w + period:
             lx = x + ox
-            pygame.draw.polygon(layer, rgba, [(lx, h), (lx + STRIPE_W, h),
-                                              (lx + STRIPE_W + h, 0), (lx + h, 0)])
+            if anchor_right:      # красная (левая) полоска: "/"
+                pts = [(lx, h), (lx + STRIPE_W, h), (lx + STRIPE_W + h, 0), (lx + h, 0)]
+            else:                 # синяя (правая) полоска: "\"
+                pts = [(lx, 0), (lx + STRIPE_W, 0), (lx + STRIPE_W + h, h), (lx + h, h)]
+            pygame.draw.polygon(layer, rgba, pts)
             x += period
         screen.blit(layer, fill.topleft)

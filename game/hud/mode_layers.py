@@ -30,10 +30,11 @@ EVENT_SIZE = 18
 
 class ModeHud:
     """Базовый слой режима: ничего не рисует и не перехватывает мышь."""
+    top_reserved = 0                # сколько px сверху занято баннером
 
     def __init__(self):
-        self.input_layers = []       # слои для InputHandler (сверху вниз), если им нужна мышь
-        self.ground_layer = None     # функция(screen, camera): что рисовать на земле под техникой
+        self.input_layers = []      # слои для InputHandler (сверху вниз), если им нужна мышь
+        self.ground_layer = None    # функция(screen, camera): что рисовать на земле под техникой
 
     def attach(self, match):
         """Сразу после создания Match: здесь доступны лут, спавнер, флот и правила."""
@@ -108,10 +109,14 @@ class TeamHud(ModeHud):
         self.link = TeamRosterLink(self.roster, match.fleet, match.spectator)
         match.fleet.on_removed = self._on_removed          # гибель ботов обеих команд
         # лента сообщений начинается под плашкой отряда, а не поверх неё
-        match.ctx.notifier.feed_top = self.roster.bottom + OUTCOME_FEED_GAP
+        match.ctx.notifier.feed_top = self.roster.banner_bottom + OUTCOME_FEED_GAP
 
     def layout(self, size):
         self.roster.layout(size)
+
+    @property
+    def top_reserved(self):
+        return self.roster.banner_bottom
 
     def update(self, dt=0.0):
         self.link.update()
@@ -167,7 +172,7 @@ class TeamHud(ModeHud):
 
     def _draw_clock(self, screen):
         left = math.ceil(self.rules.time_left)
-        color = C_BAD if left <= LOW_TIME_S else C_DIM
+        color = C_BAD if left <= LOW_TIME_S else (255, 255, 255)
         self._shadowed(screen, f"{left // 60}:{left % 60:02d}", 18, color,
                        (screen.get_width() // 2, TOP + ICON // 2))
 

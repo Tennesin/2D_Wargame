@@ -1,7 +1,8 @@
 """vehicles/parts/library.py — типы деталей и функции их рисования."""
 from vehicles.render.pen import (
     OUTLINE, HULL_DARK, GRILL, GRILL_LINE, TURRET_MAIN, TURRET_DARK,
-    GUN, GUN_LIGHT, GUN_DARK, EMBLEM_COLOR, RIVET_R_M, SCREEN_MAIN, SCREEN_MESH, apply_paint,
+    GUN, GUN_LIGHT, GUN_DARK, EMBLEM_COLOR, RIVET_R_M, SCREEN_MAIN, SCREEN_MESH,
+    apply_paint, EMBLEM_PLAYER_COLOR,
 )
 from vehicles.chassis.params import (
     SCREEN_GAP_M, SCREEN_RAIL_W_M, SCREEN_POST_W_M, SCREEN_THICK_BASE_M,
@@ -90,7 +91,7 @@ def draw_cable(p, part, ctx):
     p.line(CABLE, 0.0, 0.0, 0.0, part.h, 0.07)
 
 # ==========================================
-# КОРПУС: детали ПТ-САУ и САУ (этап 1b)
+# КОРПУС: детали ПТ-САУ и САУ
 # ==========================================
 
 @part_type("handle", "Ручка ящика", surfaces=HULL, z=70, h=(0.20, 1.50))
@@ -176,15 +177,17 @@ def draw_antenna(p, part, ctx):
     p.ellipse(apply_paint(TURRET_DARK, ctx.paint), 0.0, 0.0, part.w, part.w)
 
 # ==========================================
-# БАШНЯ (этап 1b)
+# БАШНЯ
 # ==========================================
 
 @part_type("chevron", "Шеврон", surfaces=TURRET, z=30, w=(0.50, 1.50))
 def draw_chevron(p, part, ctx):
-    """Двойной шеврон острием вперёд. Начало: ось шеврона, w: масштаб."""
+    """Двойной шеврон острием вперёд. Начало: ось шеврона, w: масштаб.
+    У игрока (paint=None) красный, у ботов жёлтый."""
+    color = EMBLEM_COLOR if ctx.paint is not None else EMBLEM_PLAYER_COLOR
     s = part.w
     for k in (0.0, 0.25 * s):
-        p.poly(EMBLEM_COLOR, [(x * s, y * s + k) for x, y in CHEVRON], outline=None)
+        p.poly(color, [(x * s, y * s + k) for x, y in CHEVRON], outline=None)
 
 @part_type("turret_hatch", "Люк командира", surfaces=TURRET, z=65, w=(0.15, 0.60), h=(0.10, 0.50))
 def draw_turret_hatch(p, part, ctx):

@@ -20,7 +20,7 @@ from .params import (
     SPG_TRAVERSE_REF, SPG_TRAVERSE_MIN, SPG_TRAVERSE_MAX, SPG_SPINUP_REF,
     SPG_RANGE_M, SPG_DEAD_K, SPG_RELOAD_S, SPG_RELOAD_CURVE,
     SPG_DAMAGE_REF, SPG_DAMAGE_CAL_EXP, SPG_DAMAGE_SIZE_EXP, SPG_STUN_REF_S, SPG_STUN_SIZE_EXP,
-    SPG_RADIUS_REF_M, SPG_RADIUS_SIZE_EXP, SPG_INNER_K,
+    SPG_RADIUS_REF_M, SPG_RADIUS_SIZE_EXP, SPG_INNER_K, SPG_PEN_MM,
     SPG_SPEED_REF_MS, SPG_SPEED_CAL_EXP, SPG_SPEED_SIZE_EXP, SPG_FLIGHT_MAX_S,
     SPG_EDGE_K, SPG_WALL_K, SPG_ARMOR_REF_MM, SPG_RECOIL_K,
     SPG_LOOK_FRONT_RATIO, SPG_LOOK_SIDE_RATIO, SPG_LOOK_GUN_RATIO, SPG_LOOK_SPEED_RATIO,
@@ -95,12 +95,12 @@ class ArtyGunSpec(GunSpec):
         self.turret_alpha = self.turret_turn / (SPG_SPINUP_REF * i_rel ** 0.5)
 
     def _calc_gun(self, damage, penetration):
-        """Урон в зоне максимума и перезарядка. Пробития нет: фугас бьёт по площади."""
+        """Урон в зоне максимума, пробитие по калибру и перезарядка."""
         kc = self.cal / SPG_REF_CAL
         t = clamp((self.cal - _CAL.min) / (_CAL.max - _CAL.min), 0.0, 1.0)
         self.damage = round_to(SPG_DAMAGE_REF * kc ** SPG_DAMAGE_CAL_EXP
                                * self._size_k ** SPG_DAMAGE_SIZE_EXP, 10.0)
-        self.penetration = 0.0
+        self.penetration = round_to(lerp(SPG_PEN_MM[0], SPG_PEN_MM[1], t), 5.0)
         self.damage_k = self.pen_k = 1.0
         self.reload = round(SPG_RELOAD_S[0] + (SPG_RELOAD_S[1] - SPG_RELOAD_S[0]) * t ** SPG_RELOAD_CURVE, 1)
         self.dps = self.damage / self.reload
@@ -128,7 +128,8 @@ class ArtyGunSpec(GunSpec):
             damage=self.damage, inner_radius_px=outer_px * SPG_INNER_K, outer_radius_px=outer_px,
             speed_px=speed_ms * PX_PER_M, reload=self.reload, stun_s=stun_s,
             range_min_px=dead_px, range_max_px=range_px, caliber_mm=cal,
-            edge_k=SPG_EDGE_K, wall_k=SPG_WALL_K, armor_ref_mm=SPG_ARMOR_REF_MM)
+            edge_k=SPG_EDGE_K, wall_k=SPG_WALL_K, armor_ref_mm=SPG_ARMOR_REF_MM,
+            penetration=self.penetration)
 
 # ==========================================
 # 4. САУ
@@ -198,6 +199,7 @@ class SPGSpec(GunVehicleSpec):
             "УГН": f"±{self.TURRET_ARC_DEG / 2.0:.0f} °",
             "Нос корпуса": NOSE_RU[self.nose],
             "Урон взрыва": f"{g.damage:.0f}",
+            "Пробитие": f"{self.penetration:.0f} мм",
             "Дальность": f"{g.range_max_px / PX_PER_M:.0f} м",
             "Мёртвая зона": f"{g.range_min_px / PX_PER_M:.0f} м",
             "Радиус взрыва": f"{g.outer_radius_px / PX_PER_M:.1f} м",
