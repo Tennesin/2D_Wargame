@@ -6,12 +6,12 @@ import pygame
 SS = 4                       # рисуем в SS раз крупнее, затем smoothscale
 MARGIN = 0.06                # поля вокруг фигуры (доли стороны)
 OUTLINE = (20, 22, 26)
-OUTLINE_W = 1.5              # толщина контура, px итогового значка
-LINE_W = 2                   # толщина внутренних линий, px итогового значка
+OUTLINE_W = 1
+LINE_W = 1
 
 FRAME_OFFSET = 0.1           # на сколько рамка отстоит от контура значка (в долях стороны фигуры)
 FRAME_W = 2                  # толщина линии рамки, px итогового значка
-FRAME_PAD = 8                # запас под рамку вокруг значка, px
+FRAME_PAD = 5                # запас под рамку вокруг значка, px
 
 def _chord(c):
     """Хорда ромба вдоль линии x + y = c (c = 1.0 соединяет середины двух противоположных сторон)."""
@@ -42,7 +42,7 @@ _SQUARE = ((0.12, 0.12), (0.88, 0.12), (0.88, 0.88), (0.12, 0.88))
 SHAPES = {
     "diamond":        (_DIAMOND, ()),
     "diamond_line":   (_DIAMOND, (_chord(1.0),)),
-    "diamond_lines3": (_DIAMOND, (_chord(0.72), _chord(1.0), _chord(1.28))),
+    "diamond_lines3": (_DIAMOND, (_chord(0.66), _chord(1.0), _chord(1.34))),
     "diamond_x":      (_DIAMOND, (_chord(1.0), _mirror(_chord(1.0)))),
     "triangle":       (_TRIANGLE, ()),
     "triangle_rays":  (_TRIANGLE, _rays((0.28, 0.5, 0.72))),

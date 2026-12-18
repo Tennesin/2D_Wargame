@@ -27,7 +27,7 @@ ROLE_PROFILES = {
     Role.LINE: RoleProfile(0.9),
     Role.FLANKER: RoleProfile(0.8, dist_k=0.5, finish_m=10.0, threat_m=4.0,
                               rear_bonus_m=30.0, pierce_best=True),
-    Role.SUPPORT: RoleProfile(1.0, 0.8, dist_k=0.7, finish_m=12.0, threat_m=12.0, rear_bonus_m=6.0),
+    Role.SUPPORT: RoleProfile(1.0, 0.45, dist_k=0.7, finish_m=12.0, threat_m=12.0, rear_bonus_m=6.0),
     Role.ARTILLERY: RoleProfile(1.0, dist_k=0.5, finish_m=8.0, threat_m=6.0),
 }
 

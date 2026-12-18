@@ -7,12 +7,11 @@ from .info_card import InfoCard
 from .team_icons import make_team_icon, make_team_frame, FRAME_PAD
 from .team_bars import TeamBars, BAR_TOP, BAR_H
 
-ICON = 30                    # сторона значка
-GAP = 8                      # зазор между значками одной команды
-CENTER_GAP = 56              # пустое место между красной и синей командами
-TOP = BAR_TOP + BAR_H + FRAME_PAD + 4
-HP_GAP = 6                   # от значка до полоски HP (место под рамку)
-BAR_GAP = 2                  # между полосками
+ICON = 22                    # сторона значка
+GAP = 5                      # зазор между значками одной команды
+CENTER_GAP = 52              # место по центру (там часы, меньше нельзя)
+HP_GAP = 5                   # от значка до полоски HP (место под рамку)
+BAR_GAP = 1                  # между полосками
 HP_H = 4
 RELOAD_H = 3
 DEAD_ALPHA = 70              # прозрачность значка выбывшей техники (0..255)
@@ -28,12 +27,12 @@ FRAME_WATCHED = (255, 220, 80)       # рамка вокруг значка, з�
 
 BANNER_COLOR = (62, 40, 26)          # тёмно-коричневый
 BANNER_EDGE = (28, 18, 10)
-BANNER_PAD_X = 14                    # от края полосок до боковой стороны низа трапеции (и до значков)
-BANNER_SLANT = 18                    # на сколько верх трапеции шире её низа с каждой стороны
-BANNER_PAD_Y = 6                     # от полосок до низа трапеции
+BANNER_PAD_X = 10
+BANNER_SLANT = 12
+BANNER_PAD_Y = 3
 TRAP_BOTTOM = BAR_TOP + BAR_H + BANNER_PAD_Y
-TOP = TRAP_BOTTOM + FRAME_PAD + 2    # верх значков (рамка игрока уходит вверх на FRAME_PAD)
-ROW_PAD = 8                          # под полосками значков
+TOP = TRAP_BOTTOM + FRAME_PAD + 1
+ROW_PAD = 4
 
 class RosterEntry(NamedTuple):
     shape: str                       # название формы значка (см. team_icons.SHAPES)

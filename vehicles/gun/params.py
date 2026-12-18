@@ -60,7 +60,7 @@ BARREL_VIS_K_RANGE = (0.70, 1.25)  # границы относительно э�
 SHELL_LEN_K = 1.8            # длина снаряда: мм калибра -> px
 
 # --- скорость снаряда ---
-SHELL_SPEED_SCALE = 2.0            # общий множитель скорости
+SHELL_SPEED_SCALE = 1.75            # общий множитель скорости
 SHELL_SPEED_REF_PX = 6000.0 * SHELL_SPEED_SCALE
 SHELL_SPEED_L_EXP = 0.55
 SHELL_SPEED_CAL_EXP = -0.10
@@ -68,11 +68,11 @@ SHELL_SPEED_PEN_EXP = 0.25
 SHELL_SPEED_LIMITS = (3000.0 * SHELL_SPEED_SCALE, 12000.0 * SHELL_SPEED_SCALE)
 
 # --- дальность ---
-SHELL_RANGE_REF_PX = 3500.0        # у эталона, px (35 м)
+SHELL_RANGE_REF_PX = 24000.0        # у эталона, px (35 м)
 SHELL_RANGE_SPEED_EXP = 0.5        # быстрее снаряд, дальше летит
 SHELL_RANGE_CAL_EXP = 0.15         # калибр выше эталонного: крупный держит энергию чуть лучше
 SHELL_RANGE_SMALL_CAL_EXP = -0.5   # калибр ниже эталонного: чем меньше калибр, тем дальше (кайтинг)
-SHELL_RANGE_LIMITS = (2000.0, 7000.0)
+SHELL_RANGE_LIMITS = (20000.0, 35000.0)
 
 # --- размер (только визуал, на попадания не влияет) ---
 SHELL_SIZE_EXP = 0.85              # рост размера с калибром медленнее линейного
@@ -126,7 +126,7 @@ HESH_DAMAGE_K = 1.6          # урон на 60% выше
 HESH_PEN_K = 0.4             # пробитие на 60% ниже
 HESH_SPEED_K = HEAT_SPEED_K  # скорость и перезарядка как у КС (связаны, а не продублированы)
 HESH_RELOAD_K = HEAT_RELOAD_K
-HESH_RANGE_K = 0.75          # дальность: 75% от ББ
+HESH_RANGE_K = 0.85          # дальность, от ББ
 HESH_RADIUS_PX_PER_MM = 3.5  # радиус осколков на 1 мм калибра, px мира
 HESH_STUN_FRAC = (0.30, 0.60)
 HESH_STUN_MIN_S = 0.5
