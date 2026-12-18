@@ -58,3 +58,9 @@ class TeamRosterLink:
         self._watched = sp.target if sp is not None else None
         self.roster.set_entries([self._entry(t, True) for t in self._allies],      # своим: HP и перезарядка
                                 [self._entry(t, False) for t in self._foes])       # врагам: только HP
+        # суммарное здоровье живых машин каждой команды
+        ally_hp = sum(t.hp for t in self._allies if t.alive)
+        foe_hp = sum(t.hp for t in self._foes if t.alive)
+        scale = max(sum(t.max_hp for t in self._allies),
+                    sum(t.max_hp for t in self._foes), 1.0)
+        self.roster.set_hp_totals(ally_hp, foe_hp, scale)

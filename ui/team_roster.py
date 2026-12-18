@@ -5,11 +5,12 @@ import pygame
 
 from .info_card import InfoCard
 from .team_icons import make_team_icon, make_team_frame, FRAME_PAD
+from .team_bars import TeamBars, BAR_TOP, BAR_H
 
 ICON = 30                    # сторона значка
 GAP = 8                      # зазор между значками одной команды
 CENTER_GAP = 56              # пустое место между красной и синей командами
-TOP = 10                     # отступ от верхнего края окна
+TOP = BAR_TOP + BAR_H + FRAME_PAD + 4
 HP_GAP = 6                   # от значка до полоски HP (место под рамку)
 BAR_GAP = 2                  # между полосками
 HP_H = 4
@@ -44,6 +45,7 @@ class TeamRoster:
         self._icons = {}             # (форма, сторона, жива ли) -> поверхность
         self._frames = {}            # (форма, цвет) -> поверхность
         self._card = InfoCard()
+        self.bars = TeamBars()
         self._width = 0              # ширина окна: от неё зависит положение значков
 
     @property
@@ -54,6 +56,10 @@ class TeamRoster:
     def set_entries(self, allies, foes):
         self.allies = list(allies)
         self.foes = list(foes)
+
+    def set_hp_totals(self, ally_hp, foe_hp, scale):
+        """Суммарное здоровье команд для полосок над значками."""
+        self.bars.set_totals(ally_hp, foe_hp, scale)
 
     def layout(self, size):
         self._width = size[0]
@@ -105,6 +111,7 @@ class TeamRoster:
 
     def draw(self, screen):
         self._width = screen.get_width()
+        self.bars.draw(screen, ALLY_COLOR, FOE_COLOR)
         for x, entry, ally in self._slots():
             self._draw_entry(screen, entry, x, ally)
 

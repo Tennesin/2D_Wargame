@@ -15,8 +15,8 @@ TAB_FONT = 20
 
 MARGIN = 24
 TABS_W = 230
-TAB_H = 48
-TAB_GAP = 10
+TAB_H = 40
+TAB_GAP = 8
 TITLE_BLOCK_H = 70          # место под заголовок сверху
 CONTENT_MAX_W = 1100        # на очень широком окне страница не растягивается дальше этого
 CONTENT_MIN_W = 300
