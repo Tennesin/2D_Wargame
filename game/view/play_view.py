@@ -9,6 +9,7 @@ from ..hud.status import HudOverlay
 from ..hud.stun_indicator import StunIndicator
 from ..hud.team_roster_link import team_shape
 from .world_renderer import Renderer
+from .fog_renderer import FogRenderer
 
 class PlayView:
     def __init__(self, world, clock, match, ammo_bar, tank_panel,
@@ -23,11 +24,13 @@ class PlayView:
         ctx = match.ctx
         self.renderer = Renderer(world, ctx, wide=True)
         top = lambda: mode_hud.top_reserved
+        self.fog = FogRenderer()
+        vision = match.vision
         self.markers = BotMarkers(match.fleet, match.camera,
                                   shape_of=lambda tank: team_shape(tank, match.player),
                                   focus=lambda: match.spectator.target or match.player,
-                                  top_reserved=top)
-        self.stun_indicator = StunIndicator(match.fleet, match.camera)
+                                  top_reserved=top, vision=vision)
+        self.stun_indicator = StunIndicator(match.fleet, match.camera, vision)
         self.artillery_warning = ArtilleryWarning(
             ctx.effects, match.camera,
             viewer=lambda: match.spectator.target or match.player,
@@ -37,7 +40,8 @@ class PlayView:
                                   modes=match.modes, spawner=match.spawner, loot=match.loot,
                                   ram=match.ram, show_fps=settings.show_fps)
         self.hud = HudOverlay(TankHud(), match.player, match.spectator, match.rules)
-        self.inspector = HoverInspector(ctx, match.input, match.modes)
+        self.inspector = HoverInspector(ctx, match.input, match.modes, vision)
+        notifier.visible = vision.point_visible
 
     def handle_hotkeys(self):
         """Клавиши, которые управляют только показом (сейчас: отладка)."""
@@ -55,7 +59,8 @@ class PlayView:
 
         # --- мир ---
         self.renderer.draw(screen, m.camera, aim=m.combat.aim_info(),
-                           ground_layer=self.mode_hud.ground_layer)
+                           ground_layer=self.mode_hud.ground_layer, vision=m.vision)
+        self.fog.draw(screen, m.camera, m.vision)
         # --- общая база: указатели ---
         self.markers.draw(screen)
         self.stun_indicator.draw(screen)

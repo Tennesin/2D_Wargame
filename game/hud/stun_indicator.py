@@ -11,15 +11,19 @@ COLOR = (255, 220, 60)
 BACK = (30, 26, 10)
 
 class StunIndicator:
-    def __init__(self, fleet, camera):
+
+    def __init__(self, fleet, camera, vision=None):
         self.fleet = fleet
         self.camera = camera
+        self.vision = vision
 
     def draw(self, screen):
         zoom = self.camera.zoom
         w, h = screen.get_size()
         for t in self.fleet.vehicles:
             if not t.alive or t.stun_left <= 0.0:
+                continue
+            if self.vision is not None and not self.vision.vehicle_visible(t):
                 continue
             sx, sy = self.camera.world_to_screen(t.x, t.y)
             lift = marker_lift_px(t, zoom)

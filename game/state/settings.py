@@ -16,6 +16,7 @@ class GameSettings:
         self.show_fps = False                            # счётчик FPS в бою без нажатия Tab
         self.rock_hurts_tank = False                     # урон самой технике от тарана камня
         self.friendly_fire = False                       # осколки по своим, урон при таране между ботами
+        self.fog_of_war = True                           # туман войны
         self.round_time_s = float(ROUND_TIME.default)    # время до закрытия раунда, с
         self.team_time_min = float(TEAM_TIME.default)
 
@@ -43,7 +44,7 @@ class GameSettings:
         fps = data.get("fps_limit")
         if fps in FPS_CHOICES:
             self.fps_limit = fps
-        for name in ("show_fps", "rock_hurts_tank", "friendly_fire"):
+        for name in ("show_fps", "rock_hurts_tank", "friendly_fire", "fog_of_war"):
             value = data.get(name)
             if isinstance(value, bool):
                 setattr(self, name, value)

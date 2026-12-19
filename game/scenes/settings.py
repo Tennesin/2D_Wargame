@@ -47,11 +47,14 @@ class SettingsScene(Scene):
         self.ff_box = Checkbox((0, 0, COL_W, ROW_H), texts.SETTINGS_FRIENDLY_FIRE,
                                checked=settings.friendly_fire)
         self.ff_hint = InfoText(texts.SETTINGS_FRIENDLY_FIRE_HINT)
+        self.fog_box = Checkbox((0, 0, COL_W, ROW_H), texts.SETTINGS_FOG, checked=settings.fog_of_war)
+        self.fog_hint = InfoText(texts.SETTINGS_FOG_HINT)
 
         # (галочка, имя поля в GameSettings)
         self.toggles = [(self.show_fps_box, "show_fps"),
                         (self.rock_box, "rock_hurts_tank"),
-                        (self.ff_box, "friendly_fire")]
+                        (self.ff_box, "friendly_fire"),
+                        (self.fog_box, "fog_of_war")]
         self.back_button = Button((0, 0, BTN_W, BTN_H), texts.BACK)
         self.save_button = Button((0, 0, BTN_W, BTN_H), texts.SETTINGS_SAVE)
 
@@ -87,6 +90,9 @@ class SettingsScene(Scene):
         y = self._place_box(self.ff_box, x, y)
         self.ff_hint.layout(x, y - ROW_GAP, COL_W)
         y += self.ff_hint.height
+        y = self._place_box(self.fog_box, x, y)
+        self.fog_hint.layout(x, y - ROW_GAP, COL_W)
+        y += self.fog_hint.height
 
         y += AFTER_GAP
         self.back_button.rect.topleft = (x, y)
@@ -171,5 +177,7 @@ class SettingsScene(Scene):
         self.rock_hint.draw(screen, mouse)
         self.ff_box.draw(screen, mouse)
         self.ff_hint.draw(screen, mouse)
+        self.fog_box.draw(screen, mouse)
+        self.fog_hint.draw(screen, mouse)
         self.back_button.draw(screen, mouse, font_size=BUTTON_FONT)
         self.save_button.draw(screen, mouse, font_size=BUTTON_FONT)

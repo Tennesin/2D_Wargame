@@ -76,6 +76,7 @@ class Notifier:
 
     def __init__(self, player):
         self.player = player
+        self.visible = None
         self._feed = []
         self._floaters = []
         self.feed = DamageFeed()
@@ -326,6 +327,8 @@ class Notifier:
 
     def _draw_floaters(self, screen, camera):
         for f in self._floaters:
+            if self.visible is not None and not self.visible(f.x, f.y):
+                continue
             u = f.age / FLOAT_LIFE
             sx, sy = camera.world_to_screen(f.x, f.y - FLOAT_START_PX - FLOAT_RISE_PX * u)
             alpha = 255 if u < 0.6 else int(255 * (1.0 - (u - 0.6) / 0.4))

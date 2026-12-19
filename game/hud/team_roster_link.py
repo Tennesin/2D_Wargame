@@ -21,10 +21,12 @@ def team_shape(tank, player):
     return SHAPE_OF.get(tank.arch_key, "diamond")
 
 class TeamRosterLink:
-    def __init__(self, roster, fleet, spectator=None):
+
+    def __init__(self, roster, fleet, spectator=None, vision=None):
         self.roster = roster
         self.player = fleet.player
         self.spectator = spectator
+        self.vision = vision
         bots = [b.tank for b in fleet.bots]
         team = self.player.team
         # порядок в fleet.bots: копия, затем пары «союзник, враг», поэтому слоты двух команд симметричны
@@ -33,14 +35,21 @@ class TeamRosterLink:
         self._watched = None
         self.update()
 
+    def _hp(self, tank):
+        return tank.hp if self.vision is None else self.vision.known_hp(tank)
+
+    def _hidden(self, tank):
+        return self.vision is not None and tank.alive and not self.vision.vehicle_visible(tank)
+
     def _entry(self, tank, show_reload):
         shape = team_shape(tank, self.player)
         title = tank.title or tank.PLAYER_TITLE
         if not tank.alive:
             return RosterEntry(shape, False, 0.0, None, False, False, title,
                                ((texts.ROSTER_STATE, texts.ROSTER_DEAD),))
-        hp = clamp(tank.hp / tank.max_hp, 0.0, 1.0) if tank.max_hp > 0 else 0.0
-        rows = [(texts.ROSTER_HP, f"{fmt_num(tank.hp)} / {fmt_num(tank.max_hp)}")]
+        hp = clamp(self._hp(tank) / tank.max_hp, 0.0, 1.0) if tank.max_hp > 0 else 0.0
+        hp_text = "?" if self._hidden(tank) else f"{fmt_num(tank.hp)} / {fmt_num(tank.max_hp)}"
+        rows = [(texts.ROSTER_HP, hp_text)]
         reload = None
         if show_reload:
             total = tank.reload_total
@@ -60,7 +69,7 @@ class TeamRosterLink:
                                 [self._entry(t, False) for t in self._foes])       # врагам: только HP
         # суммарное здоровье живых машин каждой команды
         ally_hp = sum(t.hp for t in self._allies if t.alive)
-        foe_hp = sum(t.hp for t in self._foes if t.alive)
+        foe_hp = sum(self._hp(t) for t in self._foes if t.alive)
         scale = max(sum(t.max_hp for t in self._allies),
                     sum(t.max_hp for t in self._foes), 1.0)
         self.roster.set_hp_totals(ally_hp, foe_hp, scale)

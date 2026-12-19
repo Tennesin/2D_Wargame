@@ -22,23 +22,28 @@ class Renderer:
         self.wall_renderer = WallRenderer()
         self.aim_renderer = AimRenderer()
 
-    def draw(self, screen, camera, build_preview=None, aim=None, ground_layer=None):
+    def draw(self, screen, camera, build_preview=None, aim=None, ground_layer=None, vision=None):
+        """vision: VisionController. None (редактор, фон меню): рисуется всё."""
+        point = None if vision is None else vision.point_visible
         self._sync_zoom(camera)
         self.ground_renderer.draw(screen, camera)
         self.terrain_renderer.draw(screen, camera, self.terrain)
-        self.effects.draw_ground(screen, camera)
+        self.effects.draw_ground(screen, camera, point)
         if ground_layer is not None:
             ground_layer(screen, camera)
         self.wall_renderer.draw_all(screen, camera, self.walls)
         for vehicle in self.fleet.vehicles:
-            if vehicle.alive and self._on_screen(screen, camera, vehicle):
-                self.vehicle_renderers[vehicle.kind].draw(screen, camera, vehicle)
+            if not vehicle.alive or not self._on_screen(screen, camera, vehicle):
+                continue
+            if vision is not None and not vision.vehicle_visible(vehicle):
+                continue
+            self.vehicle_renderers[vehicle.kind].draw(screen, camera, vehicle)
         if build_preview is not None:
             self.wall_renderer.draw_preview(screen, camera, *build_preview)
         if aim is not None:
             self.aim_renderer.draw(screen, camera, aim)
-        self.effects.draw(screen, camera)
-        self.bounds_renderer.draw(screen, camera)        # темнота за краем мира накрывает всё, что туда залетело
+        self.effects.draw(screen, camera, point)
+        self.bounds_renderer.draw(screen, camera)
 
     @staticmethod
     def _on_screen(screen, camera, tank):

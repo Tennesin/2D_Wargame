@@ -97,7 +97,7 @@ class TeamHud(ModeHud):
     def attach(self, match):
         self.rules = match.rules
         self.player = match.player
-        self.link = TeamRosterLink(self.roster, match.fleet, match.spectator)
+        self.link = TeamRosterLink(self.roster, match.fleet, match.spectator, match.vision)
         match.ctx.notifier.feed_top = self.roster.banner_bottom + OUTCOME_FEED_GAP
 
     def layout(self, size):

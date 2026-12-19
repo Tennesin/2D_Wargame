@@ -126,11 +126,12 @@ class EffectsSystem:
         self.dust = [o for o in self.dust if o.alive]
         return hits, ricochets, misses, blasts
 
-    def draw_ground(self, screen, camera):
-        """Всё, что лежит на земле (рисуется ДО танка): пятна от взрывов и тени снарядов САУ."""
+    def draw_ground(self, screen, camera, visible=None):
+        """Всё, что лежит на земле (рисуется ДО танка)."""
         view = screen.get_rect()
         items = [(s.bounds(camera), s.draw) for s in self.scorches]
-        items += [(s.shadow_bounds(camera), s.draw_shadow) for s in self.artillery_shells]
+        items += [(s.shadow_bounds(camera), s.draw_shadow) for s in self.artillery_shells
+                  if visible is None or visible(*s.ground_pos, s.owner)]
         items = [(rect, fn) for rect, fn in items if rect.colliderect(view)]
         if not items:
             return
@@ -142,8 +143,14 @@ class EffectsSystem:
             fn(layer, camera, area.topleft)
         screen.blit(layer, area.topleft)
 
-    def _draw_smoke(self, screen, camera):
-        lines = [p for p in (s.prepare(camera) for s in self.smoke) if p is not None]
+    def _draw_smoke(self, screen, camera, visible=None):
+        lines = []
+        for s in self.smoke:
+            if visible is not None and not visible(s.x, s.y, s.anchor):
+                continue
+            p = s.prepare(camera)
+            if p is not None:
+                lines.append(p)
         if not lines:
             return
         xs = [x for pts, _, _ in lines for x, _ in pts]
@@ -160,18 +167,27 @@ class EffectsSystem:
             pygame.draw.lines(layer, color, False, shifted, width)
         screen.blit(layer, area.topleft)
 
-    def draw(self, screen, camera):
+    def draw(self, screen, camera, visible=None):
         """Всё, что летит и горит (рисуется ПОСЛЕ танка)."""
-        self._draw_smoke(screen, camera)
+        def ok(x, y, owner=None):
+            return visible is None or visible(x, y, owner)
+
+        self._draw_smoke(screen, camera, visible)
         for shell in self.shells:
-            shell.draw(screen, camera)
+            if ok(shell.x, shell.y, shell.owner):
+                shell.draw(screen, camera)
         for shell in self.artillery_shells:
-            shell.draw(screen, camera)
+            if ok(*shell.ground_pos, shell.owner):
+                shell.draw(screen, camera)
         for boom in self.explosions:
-            boom.draw(screen, camera)
+            if ok(boom.x, boom.y):
+                boom.draw(screen, camera)
         for puff in self.dust:
-            puff.draw(screen, camera)
+            if ok(puff.x, puff.y):
+                puff.draw(screen, camera)
         for flash in self.flashes:
-            flash.draw(screen, camera)
+            if ok(flash.x, flash.y, flash.anchor):
+                flash.draw(screen, camera)
         for spark in self.sparks:
-            spark.draw(screen, camera)
+            if ok(spark.x, spark.y):
+                spark.draw(screen, camera)

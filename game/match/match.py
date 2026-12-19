@@ -14,6 +14,7 @@ from .control.hits import CombatController
 from .control.player import TankController
 from .control.ram import RamController
 from .control.spectator import SpectatorController
+from .control.vision import VisionController
 from ..editor.mapio import load_walls
 
 class Match:
@@ -37,6 +38,7 @@ class Match:
             effects=EffectsSystem(), targets=TargetSet(self.walls, self.terrain, self.fleet, WorldBoundary()),
             notifier=notifier, settings=settings, match_stats=self.stats
         )
+        self.vision = VisionController(self.ctx, player.team)
 
         # --- контроллеры игрока ---
         self.modes = Modes(input_handler)
@@ -92,6 +94,7 @@ class Match:
         if self.rules.outcome is not None:
             self.ctx.effects.shells.clear()
             self.ctx.effects.artillery_shells.clear()
+        self.vision.update(dt)
         if not self.rules.frozen:
             self.bot_ctrl.update(dt)
             self.ram.update(dt)

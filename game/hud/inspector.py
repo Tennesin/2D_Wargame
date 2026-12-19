@@ -1,22 +1,21 @@
-"""game/hud/inspector.py — «Краткая сводка»: что под курсором. Данные о цели она берёт у самой цели.
-Окно появляется при простой наводке мыши (без кликов)."""
+"""game/hud/inspector.py — «Краткая сводка»: что под курсором."""
 from engine import obb_distance_to_point
 from ui import InfoCard
 from world import ROCK
 
 class HoverInspector:
-    def __init__(self, ctx, input_handler, modes):
+    def __init__(self, ctx, input_handler, modes, vision=None):
         self.input = input_handler
         self.camera = ctx.camera
         self.modes = modes
+        self.vision = vision
         self.fleet = ctx.fleet
         self.walls = ctx.walls
         self.terrain = ctx.terrain
         self.card = InfoCard()
 
     def _target(self):
-        """Танк, стена, камень или None. Сводка скрыта, если игрок мёртв, включён боевой режим
-        (или стройка), либо курсор сейчас занят интерфейсом / вращением стены / перетаскиванием камеры."""
+        """Танк, стена, камень или None."""
         if not self.fleet.player.alive:
             return None
         if self.modes.combat:
@@ -25,10 +24,15 @@ class HoverInspector:
             return None
 
         wx, wy = self.camera.screen_to_world(*self.input.mouse_pos)
+        if self.vision is not None and not self.vision.explored_at(wx, wy):
+            return None
 
-        # порядок как при рисовании: сверху танки (игрок самый верхний), потом стены, потом камни
         for tank in reversed(self.fleet.vehicles):
-            if tank.alive and obb_distance_to_point(tank.hull_obb(), wx, wy) == 0.0:
+            if not tank.alive:
+                continue
+            if self.vision is not None and not self.vision.vehicle_visible(tank):
+                continue
+            if obb_distance_to_point(tank.hull_obb(), wx, wy) == 0.0:
                 return tank
         wall = self.walls.pick(wx, wy)
         if wall is not None:

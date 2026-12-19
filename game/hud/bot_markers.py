@@ -20,13 +20,14 @@ BAR_BORDER = (10, 20, 50)
 LABEL_OFFSET = 30            # на сколько подпись дистанции глубже значка, px
 
 class BotMarkers:
-    def __init__(self, fleet, camera, shape_of, focus=None, top_reserved=None):
+    def __init__(self, fleet, camera, shape_of, focus=None, top_reserved=None, vision=None):
         """shape_of(tank) -> название формы значка; focus() -> чьими глазами смотрим."""
         self.fleet = fleet
         self.camera = camera
         self.shape_of = shape_of
         self.focus = focus
         self.top_reserved = top_reserved
+        self.vision = vision
         self._icons = {}
 
     def _icon(self, tank, ally):
@@ -57,6 +58,9 @@ class BotMarkers:
                 continue
             sx, sy = self.camera.world_to_screen(t.x, t.y)
             ally = t.team is viewer.team
+            if not ally and self.vision is not None and not self.vision.vehicle_visible(t):
+                self._draw_ghost(screen, t, w, h, top)
+                continue
             icon = self._icon(t, ally)
 
             if abs(sx - cx) <= hx and top <= sy <= h - EDGE_INSET:
@@ -77,6 +81,23 @@ class BotMarkers:
                                           round(py - math.sin(ang) * LABEL_OFFSET)))
             rect.clamp_ip(screen.get_rect())
             screen.blit(label, rect)
+
+    def _draw_ghost(self, screen, tank, w, h, top):
+        """Потерянный враг: бледный значок на месте, где его видели в последний раз, и «?» вместо здоровья."""
+        found = self.vision.ghost(tank)
+        if found is None:
+            return
+        s, fade = found
+        sx, sy = self.camera.world_to_screen(s.x, s.y)
+        if not (0 <= sx <= w and top <= sy <= h - EDGE_INSET):
+            return
+        icon = self._icon(tank, False).copy()
+        icon.set_alpha(int(170 * max(0.0, fade)))
+        rect = icon.get_rect(center=(round(sx), round(sy)))
+        screen.blit(icon, rect)
+        q = get_text("?", FONT_SIZE_LABEL, TEXT)
+        q.set_alpha(int(220 * max(0.0, fade)))
+        screen.blit(q, q.get_rect(midtop=(rect.centerx, rect.bottom + BAR_GAP)))
 
     @staticmethod
     def _hp_bar(screen, cx, top, tank):
