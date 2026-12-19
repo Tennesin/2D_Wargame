@@ -117,12 +117,13 @@ class TeamBoard:
             self.regroup_point = (clamp(x, -hw, hw), clamp(y, -hh, hh))
 
     # ---------- кадр ----------
-    def update(self, fleet):
+    def update(self, fleet, foes=None, foe_center=None):
         """Раз в кадр до мозгов."""
         self._slot, self._focus = {}, {}
         mine = fleet.team_vehicles(self.team)
-        foes = [t for t in fleet.vehicles if t.alive and t.team is not self.team]
-        self._survey(mine, foes)
+        if foes is None:
+            foes = [t for t in fleet.vehicles if t.alive and t.team is not self.team]
+        self._survey(mine, foes, foe_center)
 
         groups = {}
         for b in fleet.bots:
@@ -133,8 +134,9 @@ class TeamBoard:
             self._watch(target, bots)
             self._spread(target, bots)
 
-    def _survey(self, mine, foes):
-        self.own_center, self.foe_center = _center(mine), _center(foes)
+    def _survey(self, mine, foes, foe_center=None):
+        self.own_center = _center(mine)
+        self.foe_center = foe_center if foe_center is not None else _center(foes)
         self.axis = (0.0, 0.0)
         if self.own_center is not None and self.foe_center is not None:
             dx = self.foe_center[0] - self.own_center[0]

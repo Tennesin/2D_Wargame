@@ -23,3 +23,7 @@ class GameRules:
     def final_outcome(self):
         """Исход для статистики, если партию закрывают прямо сейчас."""
         return self.outcome
+
+    def interest_point(self, team, fleet):
+        """Куда команде team логично идти искать противника, пока тот не замечен. None: подсказки нет."""
+        return None

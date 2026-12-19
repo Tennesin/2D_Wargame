@@ -33,6 +33,7 @@ class TeamBattleRules(GameRules):
         self.time_left = self.limit_s
         self._match = None
         self._max_hp = {}                      # команда -> суммарный запас HP на старте
+        self._start = {}
 
     @property
     def frozen(self):
@@ -64,11 +65,12 @@ class TeamBattleRules(GameRules):
             self._add(finder, fleet, enemy, theirs[i])
 
         for team in (PLAYER_TEAM, ENEMY_TEAM):
-            self._max_hp[team] = sum(t.max_hp for t in fleet.team_vehicles(team))
+            tanks = fleet.team_vehicles(team)
+            self._max_hp[team] = sum(t.max_hp for t in tanks)
+            self._start[team] = (sum(t.x for t in tanks) / len(tanks), sum(t.y for t in tanks) / len(tanks))
 
     def _slots(self):
-        """Точки команды игрока и противников. Противник в слоте i стоит в точке,
-        отражённой через центр карты от точки союзника в том же слоте."""
+        """Точки команды игрока и противников."""
         hw, hh = WORLD.half_w_px, WORLD.half_h_px
         if hw >= hh:
             axis, lat, reach = (1.0, 0.0), (0.0, 1.0), hw * FORMATION_REACH
@@ -111,6 +113,11 @@ class TeamBattleRules(GameRules):
         return picked
 
     # ---------- ход боя ----------
+
+    def interest_point(self, team, fleet):
+        """Обе команды знают, где расставился противник (расстановка зеркальна)."""
+        return self._start.get(ENEMY_TEAM if team is PLAYER_TEAM else PLAYER_TEAM)
+
     def update(self, dt):
         if self.outcome is not None:
             return

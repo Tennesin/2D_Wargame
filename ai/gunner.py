@@ -37,6 +37,10 @@ class GunnerMixin:
             me.select_ammo(kind)
 
     def _gunnery(self, dt, me, enemy, ctx, aim_point):
+        if self._notice_s > 0.0:
+            self._notice_s -= dt
+            self._react_left = None
+            return False
         if me.fire_locked:
             self._react_left = None
             return False

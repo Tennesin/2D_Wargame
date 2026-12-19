@@ -3,6 +3,7 @@ import math
 import pygame
 
 from world.explored import LIGHT_EXPLORED
+from world.vision import blocker_points
 
 FOG_DOWNSCALE = 4                    # во сколько раз карта освещённости меньше экрана
 LIGHT_VISIBLE = (255, 255, 255)
@@ -38,6 +39,9 @@ class FogRenderer:
                 continue
             pygame.draw.polygon(small, LIGHT_VISIBLE,
                                 [(x * z - ox, y * z - oy) for x, y in fan.points])
+            for obj in fan.seen:
+                pygame.draw.polygon(small, LIGHT_VISIBLE,
+                                    [(x * z - ox, y * z - oy) for x, y in blocker_points(obj)])
 
         pygame.transform.smoothscale(small, big.get_size(), big)
         screen.blit(big, (-rx, -ry), special_flags=pygame.BLEND_RGB_MULT)

@@ -49,7 +49,7 @@ class Match:
         self.clicks = ClickRouter(input_handler, self.camera_ctrl, self.modes)
 
         # --- боты ---
-        self.bot_ctrl = BotController(self.ctx)
+        self.bot_ctrl = BotController(self.ctx, self.vision, self.rules)
         self.ram = RamController(self.ctx)
         self.ram.on_shake = self.camera_ctrl.add_shake
         self.loot = None                            # создаёт режим, которому нужна добыча

@@ -4,7 +4,7 @@ from engine import PLAYER_TEAM, ENEMY_TEAM, WORLD
 from world.explored import ExploredMap
 
 GHOST_S = 4.0            # сколько секунд на экране остаётся бледный значок «последняя позиция»
-AI_FOG = False           # этап 4: True включит доску и для команды противника (боты перестанут быть всевидящими)
+AI_FOG = True
 
 class VisionController:
     def __init__(self, ctx, viewer_team=PLAYER_TEAM):
@@ -28,6 +28,11 @@ class VisionController:
             for board in self.boards.values():
                 if board is not self.board:
                     board.update(dt, self.fleet)
+
+    @property
+    def ai_blind(self):
+        """Боты видят только то, что видит их команда."""
+        return AI_FOG and bool(self.settings.fog_of_war)
 
     # ---------- запросы для рисования ----------
     @property

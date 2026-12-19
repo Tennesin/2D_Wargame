@@ -31,6 +31,7 @@ class GameSettings:
             "show_fps": self.show_fps,
             "rock_hurts_tank": self.rock_hurts_tank,
             "friendly_fire": self.friendly_fire,
+            "fog_of_war": self.fog_of_war,
             "round_time_s": float(self.round_time_s),
             "team_time_min": float(self.team_time_min),
         }

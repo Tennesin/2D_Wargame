@@ -28,6 +28,7 @@ WORLD_MARGIN_M = 8.0     # путевые точки не ставим ближ�
 READY_S = 2.0            # перезарядка кончается меньше чем через столько секунд: считаем орудие готовым
 HOLD_MIN_S = 1.0         # минимальное время удержания намерения (против дрожания решений)
 EXPOSED_SLACK_M = 4.0
+SEARCH_KEEP_K = 0.60
 
 # --- огонь ---
 FIRE_MIN_K = 1.05        # стреляем, только если точка упреждения дальше мёртвой зоны * этого
@@ -63,6 +64,61 @@ class ArtilleryBrain:
         self._think_in = 0.0
         self.nav.invalidate()
         self._roll_scatter()
+
+    def on_target_lost(self):
+        self.pending_zone = None
+        self.hold_reason = ""
+        self._hold = 0.0
+        self._think_in = 0.0
+        self.nav.invalidate()
+
+    def on_target_found(self, lost_s):
+        self._think_in = 0.0
+
+    def search_standoff(self, me):
+        return me.spec.RANGE_MAX_PX * SEARCH_KEEP_K
+
+    def search(self, dt, me, point, ctx, lost_s=0.0):
+        """Цели нет: САУ не рыщет, а подтягивается к зоне поиска за строем, не стреляя."""
+        self._think_in -= dt
+        self.nav.tick(dt)
+        self.pending_zone = None
+        self.hold_reason = ""
+        if self._think_in <= 0.0:
+            self._think_in += 1.0 / self.skill.think_hz
+            self._decide_search(me, ctx, point)
+        heading, go = self.avoid.adjust(dt, me, self._heading, self._go, ctx)
+        throttle, steer = steer_to(me, heading, go)
+        pushing = (throttle != 0.0 or steer != 0.0 or self.nav.stranded) and not me.stunned
+        reversing = self.stuck.update(dt, me, pushing, self.rng)
+        if reversing:
+            if not self._was_reversing:
+                self.nav.remember_stuck(me)
+            throttle, steer = -1.0, self.stuck.turn
+        self._was_reversing = reversing
+        return VehicleCommand(throttle=throttle, steer=steer)
+
+    def _decide_search(self, me, ctx, point):
+        board = ctx.hazards
+        exit_pt = board.escape_point(me) if board is not None and not me.stunned else None
+        if exit_pt is not None:                           # из-под чужих снарядов выезжаем всегда
+            want = bearing_deg(me.x, me.y, *exit_pt)
+            heading, go = self.nav.drive_to(me, ctx, exit_pt, want, no_breach=True)
+            self._heading, self._go = (want, 1.0) if go == 0.0 else (heading, go)
+            return
+        keep = me.spec.RANGE_MAX_PX * SEARCH_KEEP_K
+        dx, dy = me.x - point[0], me.y - point[1]
+        d = math.hypot(dx, dy)
+        if d <= keep:
+            self._heading, self._go = me.hull_angle, 0.0
+            return
+        goal = self._inside_world(point[0] + dx / d * keep, point[1] + dy / d * keep)
+        team = ctx.board
+        limit = team.support_limit(me) if team is not None else None
+        if limit is not None:
+            goal = team.clamp_behind(goal, limit)
+        want = bearing_deg(me.x, me.y, *goal)
+        self._heading, self._go = self.nav.drive_to(me, ctx, goal, want, no_breach=True)
 
     # ==========================================
     # КАДР

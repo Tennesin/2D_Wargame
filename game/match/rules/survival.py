@@ -35,5 +35,12 @@ class SurvivalRules(GameRules):
         if spot is not None:
             player.place_at(spot)
 
+    def interest_point(self, team, fleet):
+        """Боты примерно знают, где игрок (точность задаёт Intel: чем дольше нет контакта, тем грубее)."""
+        player = fleet.player
+        if not player.alive or team is player.team:
+            return None
+        return player.x, player.y
+
     def update(self, dt):
         self.spawner.update(dt)

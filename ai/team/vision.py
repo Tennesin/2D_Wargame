@@ -1,9 +1,9 @@
 """ai/team/vision.py — командное знание о противнике: кого команда видит сейчас, где видела в последний раз,
-какие веера обзора у живых союзников. Раз в SPOT_INTERVAL_S; в логику ботов подключается на этапе 4."""
+какие веера обзора у живых союзников."""
 import math
 
 from engine import PX_PER_M
-from world.vision import blockers_near, can_see, build_fan
+from world.vision import blockers_near, can_see, build_fan, blocker_points
 
 SPOT_INTERVAL_S = 0.10        # как часто пересчитываем, кого видим
 LOSE_DELAY_S = 0.30           # цель, потерянная из виду, ещё столько «держится» (против мерцания на краю)
@@ -12,6 +12,8 @@ FAN_MOVE_PX = 1.0 * PX_PER_M  # веер пересчитывается, ког�
 FANS_PER_TICK = 3             # сколько «устаревших» вееров пересчитываем за тик (новые считаются всегда)
 SIGHTING_MEMORY_S = 45.0      # как долго помним, где видели врага
 EXTRAPOLATE_MAX_S = 6.0       # насколько вперёд по скорости продолжаем его путь в search_point
+KNOWN_GRACE_S = 1.5           # потерянный из виду враг остаётся «известным» ещё столько секунд
+AWARE_M = 10.0                # враг ближе этого известен всегда (корпус рядом чувствуется и сквозь стену)
 
 class Sighting:
     """Последнее наблюдение врага."""
@@ -29,12 +31,13 @@ class VisionBoard:
         self.explored = explored
         self.interval = interval
         self.clock = 0.0
-        self.observers = []          # живые машины команды на последнем тике
-        self.fans = []               # ViewFan живых наблюдателей
-        self.last_seen = {}          # id(враг) -> Sighting
-        self._visible = {}           # id(враг) -> момент последнего обнаружения
-        self._acc = interval         # первый тик считаем сразу
-        self._fan_cache = {}         # id(наблюдатель) -> (fan, x, y, подпись мира)
+        self.last_contact = -1e9     # когда команда в последний раз хоть кого-то видела
+        self.observers = []
+        self.fans = []
+        self.last_seen = {}
+        self._visible = {}
+        self._acc = interval
+        self._fan_cache = {}
         self._world_sig = None
         self._rock_ver = 0
         terrain.rocks.add_move_listener(self._on_rock_moved)
@@ -76,16 +79,17 @@ class VisionBoard:
                     vx, vy = foe.velocity_px()
                     self.last_seen[key] = Sighting(foe, foe.x, foe.y, vx, vy, foe.hp, self.clock)
                     self._visible[key] = self.clock
+                    self.last_contact = self.clock
                     break
         for table in (self.last_seen, self._visible):
             for key in [k for k in table if k not in alive]:
-                del table[key]                                   # погибших забываем
+                del table[key]
         old = self.clock - SIGHTING_MEMORY_S
         for key in [k for k, s in self.last_seen.items() if s.time < old]:
             del self.last_seen[key]
 
     def _update_fans(self, views):
-        sig = (len(self.walls.items), self._rock_ver)            # изменилась ли преграда (стена рухнула, камень сдвинут)
+        sig = (len(self.walls.items), self._rock_ver)
         self._world_sig = sig
         live, stale = {}, []
         for obs, ox, oy, r, bl in views:
@@ -110,6 +114,8 @@ class VisionBoard:
             fan = build_fan(bl, ox, oy, r)
             live[key] = (fan, ox, oy, sig)
             self.explored.reveal(fan.points)
+            for obj in fan.seen:                              # увиденные камни и стены запоминаются целиком
+                self.explored.reveal(blocker_points(obj))
         self._fan_cache = live
         self.fans = [e[0] for e in live.values()]
 
@@ -120,6 +126,31 @@ class VisionBoard:
             return True
         t = self._visible.get(id(tank))
         return t is not None and self.clock - t <= LOSE_DELAY_S
+
+    def is_known(self, tank, grace=KNOWN_GRACE_S):
+        """Известен ли враг команде: виден сейчас или был виден не дольше grace секунд назад."""
+        if tank.team is self.team:
+            return True
+        t = self._visible.get(id(tank))
+        return t is not None and self.clock - t <= grace
+
+    def known_enemies(self, fleet, grace=KNOWN_GRACE_S):
+        return [t for t in fleet.vehicles
+                if t.alive and t.team is not self.team and self.is_known(t, grace)]
+
+    def known_points(self, fleet, grace=KNOWN_GRACE_S):
+        """Где, по мнению команды, враги: известные в настоящем положении, остальные в последнем виденном."""
+        out = []
+        for foe in fleet.vehicles:
+            if not foe.alive or foe.team is self.team:
+                continue
+            if self.is_known(foe, grace):
+                out.append((foe.x, foe.y))
+                continue
+            s = self.last_seen.get(id(foe))
+            if s is not None:
+                out.append((s.x, s.y))
+        return out
 
     def sees_point(self, x, y):
         """Лежит ли точка в обзоре хоть одного живого союзника (нужны веера)."""
@@ -132,6 +163,10 @@ class VisionBoard:
     def sighting(self, tank):
         return self.last_seen.get(id(tank))
 
+    def _extrapolate(self, s):
+        age = min(self.clock - s.time, EXTRAPOLATE_MAX_S)
+        return s.x + s.vx * age, s.y + s.vy * age
+
     def search_point(self, near=None):
         """Куда ехать искать: последняя известная позиция потерянного врага, продолженная по его скорости."""
         best, best_key = None, None
@@ -141,7 +176,32 @@ class VisionBoard:
             key = (self.clock - s.time) if near is None else math.hypot(s.x - near[0], s.y - near[1])
             if best_key is None or key < best_key:
                 best, best_key = s, key
-        if best is None:
-            return None
-        age = min(self.clock - best.time, EXTRAPOLATE_MAX_S)
-        return best.x + best.vx * age, best.y + best.vy * age
+        return None if best is None else self._extrapolate(best)
+
+    def forget_near(self, x, y, radius):
+        """Бот приехал в точку и никого не нашёл: наблюдения рядом с ней больше не гонят туда ботов."""
+        r2 = radius * radius
+        for key, s in list(self.last_seen.items()):
+            ex, ey = self._extrapolate(s)
+            if (s.x - x) ** 2 + (s.y - y) ** 2 <= r2 or (ex - x) ** 2 + (ey - y) ** 2 <= r2:
+                del self.last_seen[key]
+
+class FoggedFleet:
+    """Флот глазами одной команды. Всё, кроме списка врагов, берётся у настоящего Fleet."""
+
+    def __init__(self, fleet, board, active):
+        self._fleet = fleet
+        self._board = board
+        self._active = active            # функция() -> bool: туман для ботов включён
+
+    def __getattr__(self, name):
+        return getattr(self._fleet, name)
+
+    def enemies_of(self, v):
+        real = self._fleet.enemies_of(v)
+        if not self._active():
+            return real
+        board = self._board
+        near2 = (AWARE_M * PX_PER_M) ** 2
+        return [t for t in real
+                if board.is_known(t) or (t.x - v.x) ** 2 + (t.y - v.y) ** 2 <= near2]
