@@ -13,6 +13,7 @@ from ..gun.spec import GunSpec, turret_masses, REF_CAL, REF_POWER
 from ..gun.vehicle_specific import GunVehicleSpec
 from ..gun.params import TURRET_SIZE_MASS_EXP
 from ..gun.barrel import effective_length
+from ..vision import VISION_K_MBT
 from .hull_rules import class_index, class_for_index, near_class_border, turret_axis_for, caliber_limits
 from .params import (
     PARAMS, FIXED_MASS_T, FRONT_AREA_M2, SIDE_AREA_M2, REAR_AREA_M2,
@@ -106,6 +107,7 @@ class TankSpec(GunVehicleSpec):
     """Шасси считает ChassisSpec (предок), орудие и башню GunSpec (поле self.gun, свойства в базе)."""
 
     PARAMS = PARAMS
+    VISION_K = VISION_K_MBT
     LOOK_FRONT_RATIO = LOOK_FRONT_RATIO
     LOOK_SIDE_RATIO = LOOK_SIDE_RATIO
     LOOK_GUN_RATIO = LOOK_GUN_RATIO
@@ -194,6 +196,7 @@ class TankSpec(GunVehicleSpec):
             "Перезарядка": f"{self.reload:.2f} с",
             "Скорость снаряда": f"{self.SHELL_SPEED_PX / PX_PER_M:.0f} м/с",
             "Дальность": f"{self.SHELL_RANGE_PX / PX_PER_M:.0f} м",
+            "Обзор": f"{self.vision_m:.0f} м",
             "Темп огня (DPS)": f"{self.dps:.0f}",
         }
 

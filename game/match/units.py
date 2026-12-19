@@ -30,6 +30,6 @@ def _make_bot(arch, key, values, team, color, title_fmt, seed):
     spec = VEHICLE_TYPES[arch.kind].spec_cls.from_values(values, unbounded=True)
     tank = make_vehicle(arch.kind, spec, team=team, team_color=color, paint=color,
                         label=arch.name, emblem=arch.emblem, arch_key=key,
-                        title=title_fmt.format(name=arch.name))
+                        title=title_fmt.format(name=arch.name), vision_k=arch.vision_k)
     brain = make_brain(arch, DEFAULT_SKILL, random.Random(seed))
     return Bot(tank, brain, 0)

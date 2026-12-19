@@ -11,6 +11,7 @@ from ..parts.design import PartsDesign
 from ..parts.model import SURFACE_BARREL
 from ..cost import raw_cost, round_cost
 from ..look import Look, level
+from ..vision import VISION_BASE_M
 from .barrel import length_pen_k, length_cost_k
 from .params import REF_L_CAL
 from .ammo import SPECIAL_HEAT, ammo_stats
@@ -26,6 +27,7 @@ class GunVehicleSpec(ChassisSpec):
     LOOK_SPEED_RATIO = None
     DESIGN_KWARGS = {}          # {ключ в values: имя аргумента конструктора}: дизайн техники (у ОБТ: башня)
     TURRET_MASS_K = 1.0         # во сколько раз масса башни отличается от эталонной (идёт в цену)
+    VISION_K = 1.0              # множитель обзора типа техники (переопределяют TankSpec, TDSpec, SPGSpec)
 
     def __init__(self, body, front, side, rear, power, payload_t, screen_mm, make_gun, parts_design=None):
         """make_gun(size_k) -> GunSpec: создаёт орудие, когда шасси уже посчитано."""
@@ -100,6 +102,11 @@ class GunVehicleSpec(ChassisSpec):
             speed=level(self.q_pw, self.LOOK_SPEED_RATIO),
             screen=level(self.screen_mm, SCREEN_LOOK_STEPS),
         )
+
+    @property
+    def vision_m(self):
+        """Радиус обзора, м (для интерфейса)."""
+        return VISION_BASE_M * self.VISION_K
 
     @property
     def screens_text(self):

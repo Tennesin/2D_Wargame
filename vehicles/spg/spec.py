@@ -9,6 +9,7 @@ from ..gun.params import (
 )
 from ..gun.spec import GunSpec
 from ..gun.vehicle_specific import GunVehicleSpec
+from ..vision import VISION_K_SPG
 from .economy import spg_raw_cost
 from .layout import SPG_LAYOUT
 from .params import (
@@ -136,7 +137,9 @@ class ArtyGunSpec(GunSpec):
 # ==========================================
 
 class SPGSpec(GunVehicleSpec):
+
     PARAMS = SPG_PARAMS
+    VISION_K = VISION_K_SPG
     LOOK_FRONT_RATIO = SPG_LOOK_FRONT_RATIO
     LOOK_SIDE_RATIO = SPG_LOOK_SIDE_RATIO
     LOOK_GUN_RATIO = SPG_LOOK_GUN_RATIO

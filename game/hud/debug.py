@@ -2,10 +2,12 @@
 import pygame
 from collections import Counter
 import math
+import time
 
 from engine import PX_PER_M, VehicleKind
 from inputs import Action, key_label
 from world import CHUNK_SIZE
+from world.vision import blockers_near, can_see, view_polygon
 from ui.ammo_bar import occupied_corner
 from .round_overlay import block_top
 
@@ -29,6 +31,8 @@ class DebugOverlay:
         self.input = input_handler
         self.modes = modes
         self.walls = ctx.walls
+        self.terrain = ctx.terrain
+        self._vision_text = "-"
         self.fleet = ctx.fleet
         self.effects = ctx.effects
         self.loot = loot
@@ -75,6 +79,7 @@ class DebugOverlay:
             f"Hull: {t.hull_angle:.0f}  Turret: {t.turret_angle:.0f}",
             f"Speed: {t.speed_kmh:.1f} km/h",
             f"Reload: {t.reload_left:.1f}s",
+            f"Vision: {t.vision_px / PX_PER_M:.0f} m  {self._vision_text}",
             f"Hull class: {s.HULL_CLASS.name if hasattr(s, 'HULL_CLASS') else '-'}  "
             f"layout: {s.layout.key}  nose: {getattr(s, 'nose', '-')}  "
             f"index: {getattr(s, 'hull_index', 0.0):+.2f}",
@@ -98,6 +103,7 @@ class DebugOverlay:
         if self.visible:
             mode = "full"
             self._draw_contact(screen)
+            self._draw_vision(screen)
         elif self.show_fps:
             mode = "fps"
         else:
@@ -195,6 +201,35 @@ class DebugOverlay:
         pygame.draw.circle(screen, (255, 70, 60), (round(sx), round(sy)), 6, 2)
         pygame.draw.line(screen, (255, 220, 60), (sx, sy),
                          (sx + last["nx"] * 40, sy + last["ny"] * 40), 2)
+
+    def _draw_vision(self, screen):
+        """Круг обзора игрока, его реальный веер (камни и стены закрывают взгляд) и линии до врагов."""
+        t = self.tank
+        if not t.alive:
+            self._vision_text = "-"
+            return
+        started = time.perf_counter()
+        vx, vy = t.hull_obb()[:2]
+        radius = t.vision_px
+        blockers = blockers_near(self.terrain, self.walls, vx, vy, radius + 500.0)
+        poly = view_polygon(blockers, vx, vy, radius)
+        cam = self.camera
+        pygame.draw.polygon(screen, (90, 220, 255), [cam.world_to_screen(x, y) for x, y in poly], 2)
+        cx, cy = cam.world_to_screen(vx, vy)
+        pygame.draw.circle(screen, (60, 120, 160), (round(cx), round(cy)),
+                           max(1, round(radius * cam.zoom)), 1)
+
+        seen = foes = 0
+        for tank in self.fleet.vehicles:
+            if tank is t or not tank.alive or tank.team is t.team:
+                continue
+            foes += 1
+            ok = can_see(blockers, vx, vy, radius, tank)
+            seen += ok
+            tx, ty = cam.world_to_screen(*tank.hull_obb()[:2])
+            pygame.draw.line(screen, (90, 230, 90) if ok else (230, 80, 70), (cx, cy), (tx, ty), 1)
+        ms = (time.perf_counter() - started) * 1000.0
+        self._vision_text = f"seen {seen}/{foes}  {ms:.1f} ms"
 
     def _arty_status(self):
         """Сколько САУ, сколько из них не стреляют из-за своих и сколько готовы к выстрелу."""

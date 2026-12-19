@@ -16,6 +16,7 @@ from ..gun.params import (
     TURRET_INERTIA_EXP, TURRET_POWER_EXP,
 )
 from ..gun.vehicle_specific import GunVehicleSpec
+from ..vision import VISION_K_TD
 from .layout import td_layout
 from .rules import td_caliber_limits
 from .params import (
@@ -123,7 +124,9 @@ class TDGunSpec(GunSpec):
 # ==========================================
 
 class TDSpec(GunVehicleSpec):
+
     PARAMS = TD_PARAMS
+    VISION_K = VISION_K_TD
     LOOK_FRONT_RATIO = TD_LOOK_FRONT_RATIO
     LOOK_SIDE_RATIO = TD_LOOK_SIDE_RATIO
     LOOK_GUN_RATIO = TD_LOOK_GUN_RATIO
@@ -200,6 +203,7 @@ class TDSpec(GunVehicleSpec):
             "Перезарядка": f"{self.reload:.2f} с",
             "Скорость снаряда": f"{self.SHELL_SPEED_PX / PX_PER_M:.0f} м/с",
             "Дальность": f"{self.SHELL_RANGE_PX / PX_PER_M:.0f} м",
+            "Обзор": f"{self.vision_m:.0f} м",
             "Темп огня (DPS)": f"{self.dps:.0f}",
         }
 

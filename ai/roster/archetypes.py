@@ -37,6 +37,7 @@ class Archetype:
     length_shift: tuple = (0.0, 0.0)
     ally_color: tuple = (200, 64, 56)  # цвет, если машина в команде игрока
     role: Role = Role.LINE
+    vision_k: float = 1.0
 
 @dataclass(frozen=True)
 class Skill:
@@ -70,7 +71,7 @@ BUNKER = Archetype(
     damage_band=(0.80, 1.00), pen_band=(0.80, 1.00), emblem="chevron",
     caps={"gun_caliber_mm": 130, "front_armor_mm": 700, "side_armor_mm": 375,
           "rear_armor_mm": 200, "engine_power_hp": 1800},
-    length_shift=(-6.0, -2.0), role=Role.ANCHOR,
+    length_shift=(-6.0, -2.0), role=Role.ANCHOR, vision_k=0.8,
 )
 
 DESTROYER = Archetype(
@@ -85,7 +86,7 @@ DESTROYER = Archetype(
     damage_band=(0.80, 1.00), pen_band=(0.80, 1.00), emblem="chevron",
     caps={"gun_caliber_mm": 205, "front_armor_mm": 350, "side_armor_mm": 80,
           "rear_armor_mm": 60, "engine_power_hp": 1500},
-    standoff=True, length_shift=(4.0, 10.0), role=Role.SUPPORT,
+    standoff=True, length_shift=(4.0, 10.0), role=Role.SUPPORT, vision_k=1.15,
 )
 
 SCOUT = Archetype(
@@ -100,7 +101,7 @@ SCOUT = Archetype(
     damage_band=(0.00, 0.25), pen_band=(0.40, 0.60),
     caps={"gun_caliber_mm": 105, "front_armor_mm": 150, "side_armor_mm": 100,
           "rear_armor_mm": 60, "engine_power_hp": 3000},
-    length_shift=(-4.0, 2.0), role=Role.FLANKER,
+    length_shift=(-4.0, 2.0), role=Role.FLANKER, vision_k=1.4,
 )
 
 ASSAULT = Archetype(
@@ -116,7 +117,7 @@ ASSAULT = Archetype(
     kind=VehicleKind.TD, nose=NOSE_PIKE, screen_mm=(15.0, 45.0),
     caps = {"gun_caliber_mm": 155, "front_armor_mm": 550, "side_armor_mm": 120,
         "rear_armor_mm": 75, "engine_power_hp": 2500},
-    length_shift=(-10.0, -4.0), role=Role.ANCHOR,
+    length_shift=(-10.0, -4.0), role=Role.ANCHOR, vision_k=0.8,
 )
 
 SNIPER = Archetype(
@@ -132,7 +133,7 @@ SNIPER = Archetype(
     kind=VehicleKind.TD,
     caps={"gun_caliber_mm": 215, "front_armor_mm": 100, "side_armor_mm": 80,
           "rear_armor_mm": 60, "engine_power_hp": 1800},
-    standoff=True, length_shift=(8.0, 16.0), role=Role.SUPPORT,
+    standoff=True, length_shift=(8.0, 16.0), role=Role.SUPPORT, vision_k=1.5,
 )
 
 ARTILLERY = Archetype(
@@ -143,7 +144,7 @@ ARTILLERY = Archetype(
     engage_dist_m=110.0, flank_bias=0.0,
     jitter=0.06, kind=VehicleKind.SPG,
     caps={key: p.max for key, p in SPG_PARAMS.items()},
-    role=Role.ARTILLERY,
+    role=Role.ARTILLERY, vision_k=0.9,
 )
 
 ARCHETYPES = {"universal": UNIVERSAL, "bunker": BUNKER,

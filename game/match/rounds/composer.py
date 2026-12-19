@@ -33,7 +33,8 @@ class GroupComposer:
             values = fit_loadout(arch, budget, self.rng)
             spec = VEHICLE_TYPES[arch.kind].spec_cls.from_values(values, unbounded=True)
             tank = make_vehicle(arch.kind, spec, team_color=arch.color, team=ENEMY_TEAM,
-                                paint=arch.color, label=arch.name, emblem=arch.emblem, arch_key=key)
+                                paint=arch.color, label=arch.name, emblem=arch.emblem, arch_key=key,
+                                vision_k=arch.vision_k)
             result.append((arch, tank))
             info.append(f"{arch.name} {loadout_cost(values, VEHICLE_TYPES[arch.kind]) / budget * 100:.0f}%")
         self.fit_info = ", ".join(info)

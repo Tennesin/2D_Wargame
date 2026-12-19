@@ -11,6 +11,7 @@ from engine import (
     TargetType, fmt_num, to_local_frame, PX_PER_M, clamp
 )
 from vehicles.mods import NO_MODS
+from vehicles.vision import VISION_BASE_PX
 from combat import Damageable
 from vehicles.chassis.hulls import NOSE_PIKE, NOSE_WEDGE, NOSE_RU
 from vehicles.chassis.hit_model import HitModelMixin
@@ -30,7 +31,7 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
 
     def __init__(self, x=0.0, y=0.0, *, spec, team_color=(200, 40, 40),
                  team=PLAYER_TEAM, label="техника", emblem="", arch_key=None,
-                 paint=None, title=None):
+                 paint=None, title=None, vision_k=None):
         self.spec = spec
         self.team_color = team_color
         self.team = team
@@ -39,6 +40,7 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
         self.paint = paint              # цвет подкраски корпуса и башни
         self.title = title              # заголовок сводки
         self.emblem = emblem
+        self.vision_k = getattr(spec, "VISION_K", 1.0) if vision_k is None else vision_k
         self.x = float(x)
         self.y = float(y)
         self.hp = float(spec.hp)        # текущее здоровье (максимум задаёт spec.hp)
@@ -199,6 +201,11 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
         """Радиус, в который попадает всё, что техника может задеть за один кадр."""
         return self.spec.REACH_PX
 
+    @property
+    def vision_px(self):
+        """Радиус обзора, px мира."""
+        return VISION_BASE_PX * self.vision_k
+
     def hits_obb(self, other):
         """Задевает ли корпус повёрнутый прямоугольник (x, y, half_w, half_l, angle)."""
         return obb_hits_obb(*self._hull_obb(self.x, self.y, self.hull_angle), *other)
@@ -246,6 +253,7 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
             ("Броня: борт", f"{s.side:.0f} + {s.track_mm:.0f} мм"),
             ("Броня: корма", f"{s.rear:.0f} мм"),
             ("Масса", f"{fmt_num(s.mass, 1)} т"),
+            ("Обзор", f"{self.vision_px / PX_PER_M:.0f} м"),
             ("Гусеницы", self._track_status()),
         ]
         if s.screens:
