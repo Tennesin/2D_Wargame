@@ -62,6 +62,8 @@ class CombatController:
         is_vehicle = target.target_type is TargetType.VEHICLE
         if is_vehicle:
             self.match_stats.on_damage(im.owner, target, hp_before - target.hp, "shot", direct=True)
+            if real > 0.0:
+                target.note_attacker(im.owner)
         if mh.screen_lost > 0.0:
             self.notifier.on_module_absorb(im.owner, target, "screen", mh.screen_lost)
         if mh.module is not None and mh.track_lost > 0.0:
@@ -90,8 +92,7 @@ class CombatController:
 
     @staticmethod
     def _frag_track_damage(im, target, pen, base):
-        """(сторона, урон) осколков по ЕДИНСТВЕННОЙ, ближайшей к взрыву гусенице.
-        Расстояние считается до прямоугольника гусеницы, а не до корпуса."""
+        """(сторона, урон) осколков по ЕДИНСТВЕННОЙ, ближайшей к взрыву гусенице."""
         side, dist = target.nearest_track(im.x, im.y)
         k = frag_armor_factor(target.track_thickness_mm, pen)
         return side, splash_damage(base, im.stats.splash_frac * k, dist, im.stats.aoe_radius_px)
@@ -123,6 +124,7 @@ class CombatController:
             target.take_damage(dealt)
             if target.target_type is TargetType.VEHICLE:
                 self.match_stats.on_damage(blast.owner, target, real, "shot")
+                target.note_attacker(blast.owner)
             if stunned:
                 target.apply_stun(stats.stun_s)
                 self.match_stats.on_stun(blast.owner, target)
@@ -160,6 +162,7 @@ class CombatController:
             target.take_damage(dealt)
             if target.target_type is TargetType.VEHICLE:
                 self.match_stats.on_damage(im.owner, target, real, "shot")
+                target.note_attacker(im.owner)
             self.notifier.on_splash(im.owner, target, real)
 
     @staticmethod

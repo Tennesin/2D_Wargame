@@ -1,7 +1,10 @@
 """game/hud/notifications.py — сообщения о попаданиях: лента сверху и всплывающие числа над целью."""
+import pygame
+
 from engine import get_text, FONT_SIZE_HEADER, TargetType
-from ..content.texts import TRACK_RU, MODULE_ON
-from ui import DamageFeed, FeedIcon, FeedTone
+from ui import (DamageFeed, FeedIcon, FeedTone, make_glyph, make_cross_overlay, make_upgrade_icon)
+from ui.feed_icons import make_feed_icon
+from ..match.loot.upgrades import UPGRADES, MAX_LEVEL
 
 FEED_MAX = 5                 # сколько строк в ленте одновременно
 FEED_LIFE = 3.5              # сколько секунд живёт строка
@@ -22,6 +25,31 @@ C_WARN = (240, 200, 70)
 C_DIM = (170, 176, 186)
 C_SHADOW = (0, 0, 0)
 
+ICON_PX = 26
+PIP_ON, PIP_OFF = (240, 210, 70), (30, 33, 38)
+
+def _overlay(base, top):
+    out = base.copy()
+    out.blit(top, top.get_rect(center=out.get_rect().center))
+    return out
+
+def _track_fixed():
+    a = make_glyph("track", ICON_PX)
+    b = pygame.transform.smoothscale(make_feed_icon(FeedIcon.PLUS, FeedTone.GOOD), (ICON_PX, ICON_PX))
+    out = pygame.Surface((a.get_width() + b.get_width() - 4, ICON_PX), pygame.SRCALPHA)
+    out.blit(a, (0, 0))
+    out.blit(b, (a.get_width() - 4, 0))
+    return out
+
+_ICON_BUILDERS = {
+    "wall": lambda: make_glyph("wall", ICON_PX),
+    "wall_broken": lambda: _overlay(make_glyph("wall", ICON_PX), make_cross_overlay(ICON_PX)),
+    "track_broken": lambda: _overlay(make_glyph("track", ICON_PX), make_cross_overlay(ICON_PX)),
+    "track_fixed": _track_fixed,
+    "absorb_screen": lambda: make_upgrade_icon("armor", (ICON_PX, ICON_PX)),
+    "absorb_track": lambda: make_glyph("track", ICON_PX),
+}
+
 def _faded(surf, alpha):
     """Копия поверхности с прозрачностью alpha (0..255). Исходную менять нельзя: она общая (кэш текста)."""
     if alpha >= 255:
@@ -37,10 +65,11 @@ class _Line:
         self.text, self.color, self.age = text, color, 0.0
 
 class _Floater:
-    __slots__ = ("x", "y", "text", "color", "age")
+    __slots__ = ("x", "y", "text", "color", "age", "icon")
 
-    def __init__(self, x, y, text, color):
-        self.x, self.y, self.text, self.color, self.age = x, y, text, color, 0.0
+    def __init__(self, x, y, text, color, icon=None):
+        self.x, self.y, self.text, self.color, self.icon = x, y, text, color, icon
+        self.age = 0.0
 
 class Notifier:
     """Принимает события боя (попадание, рикошет, промах) и показывает только те, что касаются игрока."""
@@ -52,6 +81,7 @@ class Notifier:
         self.feed = DamageFeed()
         self._pending = []
         self.feed_top = FEED_TOP
+        self._icons = {}
 
     # ---------- вывод ----------
     def say(self, text, color=C_DIM):
@@ -59,10 +89,30 @@ class Notifier:
         self._feed.append(_Line(text, color))
         del self._feed[:-FEED_MAX]
 
-    def float_at(self, x, y, text, color):
-        """Всплывающий текст над точкой мира."""
-        self._floaters.append(_Floater(x, y, text, color))
+    def float_at(self, x, y, text, color, icon=None):
+        """Всплывающий значок и/или текст над точкой мира."""
+        self._floaters.append(_Floater(x, y, text, color, icon))
         del self._floaters[:-FLOAT_MAX]
+
+    def _icon(self, name):
+        icon = self._icons.get(name)
+        if icon is None:
+            icon = self._icons[name] = _ICON_BUILDERS[name]()
+        return icon
+
+    def _upgrade_icon(self, key, level):
+        cache_key = ("upgrade", key, level)
+        icon = self._icons.get(cache_key)
+        if icon is None:
+            base = make_upgrade_icon(UPGRADES[key].icon, (34, 34), level)
+            icon = pygame.Surface((34, 44), pygame.SRCALPHA)
+            icon.blit(base, (0, 0))
+            total = MAX_LEVEL * 7 + (MAX_LEVEL - 1) * 3
+            x = 17 - total // 2
+            for i in range(MAX_LEVEL):
+                pygame.draw.rect(icon, PIP_ON if i < level else PIP_OFF, (x + i * 10, 37, 7, 7), border_radius=2)
+            self._icons[cache_key] = icon
+        return icon
 
     def _is_foe(self, vehicle):
         """Враг ли vehicle для игрока."""
@@ -99,7 +149,7 @@ class Notifier:
         elif owner is me and target.target_type is TargetType.VEHICLE and self._is_foe(target):
             self.float_at(target.x, target.y, "рикошет", C_WARN)
         elif owner is me and target.target_type is TargetType.WALL:
-            self.say("Рикошет от стены", C_DIM)
+            self.float_at(target.x, target.y, "рикошет", C_DIM)
 
     def on_miss(self, owner):
         """Промахи игнорируются."""
@@ -123,8 +173,6 @@ class Notifier:
         if mine > 0.0:
             self._push(FeedIcon.RAM, FeedTone.BAD, mine)
             self.float_at(me.x, me.y, f"-{mine:.0f}", C_BAD)
-        if theirs > 0.0 and foe.hp <= 0.0:
-            self.say("ЦЕЛЬ УНИЧТОЖЕНА!", C_GOOD)
 
     def on_rock_ram(self, dmg):
         """Игрок получил урон от тарана камня."""
@@ -139,8 +187,6 @@ class Notifier:
         if dmg_tank > 0.0:
             self._push(FeedIcon.RAM, FeedTone.BAD, dmg_tank)
             self.float_at(tank.x, tank.y, f"-{dmg_tank:.0f}", C_BAD)
-        if dmg_other > 0.0:
-            self.say(f"{name}: -{dmg_other:.0f} HP", C_DIM)
 
     def on_splash(self, owner, target, dealt):
         """Осколки фугаса задели target (не прямая цель)."""
@@ -151,11 +197,9 @@ class Notifier:
         elif owner is me and target.target_type is TargetType.VEHICLE and self._is_foe(target):
             self._push(FeedIcon.SHELL, FeedTone.WARN, dealt)
             self.float_at(target.x, target.y, f"-{dealt:.0f}", C_WARN)
-            if target.hp <= 0.0:
-                self.say("ЦЕЛЬ УНИЧТОЖЕНА!", C_GOOD)
         elif owner is me and target.target_type is TargetType.WALL:
             if target.hp <= 0.0:
-                self.say("Стена разрушена", C_DIM)
+                self._wall_broken(target)
 
     def on_artillery(self, owner, target, dealt, stunned):
         """Взрыв САУ задел target."""
@@ -170,14 +214,15 @@ class Notifier:
     def on_track_broken(self, owner, target, side):
         """Сбитые гусеницы игнорируются."""
         me = self.player
+        icon = self._icon("track_broken")
         if target is me:
-            self.float_at(me.x, me.y, "гусеница", C_BAD)
+            self.float_at(me.x, me.y, "", C_BAD, icon)
         elif owner is me and self._is_foe(target):
-            self.float_at(target.x, target.y, "гусеница", C_GOOD)
+            self.float_at(target.x, target.y, "", C_GOOD, icon)
 
     def on_track_repaired(self, vehicle, side):
         if vehicle is self.player:
-            self.say(f"{TRACK_RU[side].capitalize()} гусеница починена", C_GOOD)
+            self.float_at(vehicle.x, vehicle.y, "", C_GOOD, self._icon("track_fixed"))
 
     def on_wreck_heal(self, player, healed):
         """Игрок подобрал обломки и восстановил здоровье."""
@@ -190,36 +235,31 @@ class Notifier:
         """Игрок при полном здоровье потратил обломки на гусеницы."""
         if count <= 0:
             return
-        self.say("Обломки: гусеницы восстановлены", C_GOOD)
-        self.float_at(player.x, player.y, "гусеницы", C_GOOD)
+        self.float_at(player.x, player.y, "", C_GOOD, self._icon("track_fixed"))
 
     def on_upgrade_drop(self, title):
         """С последнего бота раунда выпали останки улучшения."""
-        self.say(f"Останки улучшения: «{title}»", C_WARN)
+        return
 
-    def on_upgrade(self, player, title, level):
-        """Игрок взял улучшение (или повысил его уровень)."""
-        self.say(f"Улучшение «{title}»: уровень {level}", C_GOOD)
-        self.float_at(player.x, player.y, f"{title} {level}", C_GOOD)
+    def on_upgrade(self, player, key, level):
+        """Игрок взял улучшение: значок с точками уровня над танком."""
+        self.float_at(player.x, player.y, "", C_GOOD, self._upgrade_icon(key, level))
 
     def on_stun(self, owner, target):
         """Цель оглушена прямым попаданием HESH. Показываем только связанное с игроком."""
-        me = self.player
-        if target is me:
-            self.say("Вы оглушены!", C_BAD)
-            self.float_at(me.x, me.y, "оглушение", C_BAD)
-        elif owner is me and self._is_foe(target):
-            self.say("Враг оглушён", C_GOOD)
-            self.float_at(target.x, target.y, "оглушение", C_GOOD)
+        return
 
     def on_module_absorb(self, owner, target, module, lost_mm):
         """Внешний модуль (гусеница, экран) съел часть пробития."""
         me = self.player
-        where = MODULE_ON.get(module, "модуле")
         if target is me:
-            self.say(f"Пробитие снижено на {lost_mm:.0f} мм на {where}", C_GOOD)
+            color = C_GOOD
         elif owner is me and target.target_type is TargetType.VEHICLE and self._is_foe(target):
-            self.say(f"Пробитие снижено на {lost_mm:.0f} мм на {where}", C_WARN)
+            color = C_WARN
+        else:
+            return
+        icon = self._icon("absorb_screen" if module == "screen" else "absorb_track")
+        self.float_at(target.x, target.y + 90.0, f"-{lost_mm:.0f}", color, icon)
 
     # ---------- разбор попаданий ----------
     def _hit_on_player(self, normal, res, dealt, frag=False):
@@ -250,25 +290,21 @@ class Notifier:
         else:
             self._push(FeedIcon.SHELL, FeedTone.WARN, dealt)
             self.float_at(target.x, target.y, f"-{dealt:.0f}", C_WARN)
-        if target.hp <= 0.0:
-            self.say("ЦЕЛЬ УНИЧТОЖЕНА!", C_GOOD)
 
     def _hit_on_wall(self, wall, dealt):
-        if dealt <= 0.0:
-            self.say("Стена: броня не пробита", C_DIM)
-        else:
-            self.say(f"Стена: -{dealt:.0f} HP (осталось {max(0.0, wall.hp):.0f})", C_DIM)
         if wall.hp <= 0.0:
-            self.say("Стена разрушена", C_DIM)
+            self._wall_broken(wall)
+        elif dealt <= 0.0:
+            self.float_at(wall.x, wall.y, "0", C_DIM, self._icon("wall"))
+        else:
+            self.float_at(wall.x, wall.y, f"-{dealt:.0f}", C_WARN, self._icon("wall"))
+
+    def _wall_broken(self, wall):
+        self.float_at(wall.x, wall.y, "", C_DIM, self._icon("wall_broken"))
 
     def on_lift(self, vehicle):
         """Машину игрока подбросило тараном: стрелять нельзя, пока она не приземлится."""
-        me = self.player
-        if vehicle is me:
-            self.say("Машину подбросило: орудие заблокировано", C_WARN)
-            self.float_at(me.x, me.y, "подброс", C_WARN)
-        elif self._is_foe(vehicle):
-            self.float_at(vehicle.x, vehicle.y, "подброс", C_GOOD)
+        return
 
     # ---------- кадр ----------
     def update(self, dt):
@@ -293,7 +329,23 @@ class Notifier:
             u = f.age / FLOAT_LIFE
             sx, sy = camera.world_to_screen(f.x, f.y - FLOAT_START_PX - FLOAT_RISE_PX * u)
             alpha = 255 if u < 0.6 else int(255 * (1.0 - (u - 0.6) / 0.4))
-            self._blit_text(screen, f.text, FLOAT_SIZE, f.color, (round(sx), round(sy)), alpha)
+            sx, sy = round(sx), round(sy)
+            if f.icon is None:
+                self._blit_text(screen, f.text, FLOAT_SIZE, f.color, (sx, sy), alpha)
+                continue
+            if alpha <= 0:
+                continue
+            icon = _faded(f.icon, alpha)
+            if not f.text:
+                screen.blit(icon, icon.get_rect(center=(sx, sy)))
+                continue
+            label = _faded(get_text(f.text, FLOAT_SIZE, f.color), alpha)
+            shadow = _faded(get_text(f.text, FLOAT_SIZE, C_SHADOW), alpha)
+            x = sx - (icon.get_width() + 4 + label.get_width()) // 2
+            screen.blit(icon, icon.get_rect(midleft=(x, sy)))
+            tx = x + icon.get_width() + 4
+            screen.blit(shadow, shadow.get_rect(midleft=(tx + 1, sy + 1)))
+            screen.blit(label, label.get_rect(midleft=(tx, sy)))
 
     def _draw_feed(self, screen):
         cx = screen.get_width() // 2

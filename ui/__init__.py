@@ -18,8 +18,10 @@ from .upgrade_icons import make_upgrade_icon, CELL_ICON_PX
 from .feed_icons import FeedIcon, FeedTone
 from .damage_feed import DamageFeed, feed_zone
 from .palette import PartPalette
-from .team_icons import make_team_icon
+from .team_icons import make_team_icon, make_dead_icon, make_cross_overlay, make_arrow_icon
 from .team_roster import TeamRoster, RosterEntry
+from .glyphs import make_glyph, make_keycap, make_hint_row
+from .kill_feed import KillFeed, KILL_ICON_PX
 
 __all__ = ["DELETE_BUTTON_COLORS", "ACTIVE_BUTTON_COLORS", "Button", "Checkbox", "Slider", "ScrollArea",
            "SectionHeader", "ParamRow", "make_param_row", "StatsBlock", "InfoText", "AmmoBar",
@@ -29,4 +31,5 @@ __all__ = ["DELETE_BUTTON_COLORS", "ACTIVE_BUTTON_COLORS", "Button", "Checkbox",
            "ModuleView", "MODULE_OK", "MODULE_BROKEN", "MODULE_REPAIR", "TERRAIN_PLAIN",
            "TERRAIN_WATER", "TERRAIN_MUD", "make_upgrade_icon", "CELL_ICON_PX",
            "FeedIcon", "FeedTone", "DamageFeed", "feed_zone", "PartPalette", "make_team_icon",
-           "TeamRoster", "RosterEntry"]
+           "TeamRoster", "RosterEntry", "make_dead_icon", "make_cross_overlay", "make_arrow_icon",
+            "make_glyph", "make_keycap", "make_hint_row", "KillFeed", "KILL_ICON_PX",]

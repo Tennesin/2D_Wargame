@@ -11,12 +11,14 @@ from ..hud.team_roster_link import team_shape
 from .world_renderer import Renderer
 
 class PlayView:
-    def __init__(self, world, clock, match, ammo_bar, tank_panel, notifier, settings, mode_hud):
+    def __init__(self, world, clock, match, ammo_bar, tank_panel,
+                 notifier, settings, mode_hud, kill_feed):
         self.match = match
         self.ammo_bar = ammo_bar
         self.tank_panel = tank_panel
         self.notifier = notifier
         self.mode_hud = mode_hud
+        self.kill_feed = kill_feed
 
         ctx = match.ctx
         self.renderer = Renderer(world, ctx, wide=True)
@@ -65,6 +67,7 @@ class PlayView:
             self.tank_panel.draw(screen, mouse)
         self.debug.draw(screen)
         self.hud.draw(screen)
+        self.kill_feed.draw(screen)
         # --- слои режима ---
         self.mode_hud.draw_ui(screen, mouse)
         # --- самый верх ---

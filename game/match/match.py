@@ -98,7 +98,7 @@ class Match:
         self.spectator.update(dt)
         if self.spectator.active:
             self.camera_ctrl.follow_spectate(self.spectator.target)
-        else:
+        elif self.player.alive:
             self.camera_ctrl.follow(self.player)
         self.combat.update(dt)
         if self.loot is not None:

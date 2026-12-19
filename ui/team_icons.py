@@ -103,3 +103,37 @@ def make_team_frame(shape, size, color):
         for p in pts:                                                              # круги закрывают щели в углах
             pygame.draw.circle(big, col, p, width // 2)
     return pygame.transform.smoothscale(big, (full, full))
+
+CROSS_COLOR = (255, 20, 20)      # ярче красного значка союзников (230, 80, 70), чтобы не сливался
+CROSS_DARK = (35, 0, 0)
+CROSS_WHITE = (255, 255, 255)
+
+def make_cross_overlay(size):
+    """Толстый красный крест с тёмной и белой обводкой на прозрачном фоне size x size."""
+    s = size * SS
+    big = pygame.Surface((s, s), pygame.SRCALPHA)
+    m = s * 0.12
+    segs = (((m, m), (s - m, s - m)), ((s - m, m), (m, s - m)))
+    core = max(2, round(s * 0.17))
+    for color, width in ((CROSS_WHITE, core + 3 * SS), (CROSS_DARK, core + SS), (CROSS_COLOR, core)):
+        for a, b in segs:
+            pygame.draw.line(big, color, a, b, width)
+            pygame.draw.circle(big, color, a, width // 2)
+            pygame.draw.circle(big, color, b, width // 2)
+    return pygame.transform.smoothscale(big, (size, size))
+
+def make_dead_icon(shape, size, fill):
+    """Значок формы shape (слегка прозрачный) с красным крестом поверх."""
+    icon = make_team_icon(shape, size, fill, 150)
+    icon.blit(make_cross_overlay(size), (0, 0))
+    return icon
+
+def make_arrow_icon(size, color=(235, 238, 242)):
+    """Стрелка вправо для ленты гибели."""
+    s = size * SS
+    big = pygame.Surface((s, s), pygame.SRCALPHA)
+    pts = [(.08, .38), (.55, .38), (.55, .16), (.95, .5), (.55, .84), (.55, .62), (.08, .62)]
+    pts = [(x * s, y * s) for x, y in pts]
+    pygame.draw.polygon(big, color, pts)
+    pygame.draw.polygon(big, OUTLINE, pts, SS)
+    return pygame.transform.smoothscale(big, (size, size))

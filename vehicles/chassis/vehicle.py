@@ -20,6 +20,8 @@ from vehicles.chassis.tracks import TracksMixin
 from vehicles.chassis.params import RAM_MASS_RANGE_T, KMH_TO_PX
 from vehicles.chassis.shock import ShockMixin
 
+ATTACKER_MEMORY_S = 10.0
+
 class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
     # Порядок баз важен: HitModelMixin раньше Damageable, иначе hit_result станет заглушкой.
     target_type = TargetType.VEHICLE
@@ -69,6 +71,8 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
         self.stun_total = 0.0           # длительность текущего оглушения (для индикатора)
         self.repaired_track = None      # сторона гусеницы, которую починили в ЭТОМ кадре (для сообщений)
         self.mods = NO_MODS             # улучшения (у ботов всегда пустые)
+        self.last_attacker = None       # кто последним нанёс урон (Vehicle) или None
+        self.attacker_ttl = 0.0         # сколько секунд ещё помним
 
     # ---------- параметры ----------
     @property
@@ -120,6 +124,20 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
         before = self.hp
         self.hp = min(self.max_hp, self.hp + amount)
         return self.hp - before
+
+    def note_attacker(self, source):
+        """Запомнить источник урона."""
+        if source is None:
+            return
+        if source is self or source.team is self.team:
+            self.last_attacker, self.attacker_ttl = None, 0.0
+            return
+        self.last_attacker, self.attacker_ttl = source, ATTACKER_MEMORY_S
+
+    @property
+    def killer(self):
+        """Враг, которому можно приписать смерть, или None."""
+        return self.last_attacker if self.attacker_ttl > 0.0 else None
 
     def incoming_k(self, kind):
         """Множитель входящего урона от снаряда типа kind. Сопротивление действует только на ФГ и HESH."""
@@ -270,6 +288,7 @@ class Vehicle(MotionMixin, TracksMixin, HitModelMixin, ShockMixin, Damageable):
         self.press_s = max(0.0, self.press_s - dt)
         self.lift_left = max(0.0, self.lift_left - dt)
         self.shoved_s = max(0.0, self.shoved_s - dt)
+        self.attacker_ttl = max(0.0, self.attacker_ttl - dt)
         return shot
 
     def _update_weapons(self, command, dt):

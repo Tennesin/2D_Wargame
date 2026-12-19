@@ -242,6 +242,8 @@ class RamController:
         real = min(dmg, v.hp)
         v.take_damage(dmg)
         src = other.v if other.kind == "tank" else None
+        if src is not None:
+            v.note_attacker(src)
         self.match_stats.on_damage(src, v, real, "ram")      # при src = None статистика получение не считает
         self._hit_track(v, src, dmg, c)
         return dmg

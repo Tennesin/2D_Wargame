@@ -92,7 +92,7 @@ class LootController:
         self.match_stats.on_upgrade_taken(r.key)
         player = self.fleet.player
         player.set_mods(self.slots.build_mods())
-        self.notifier.on_upgrade(player, UPGRADES[r.key].title, done[1])
+        self.notifier.on_upgrade(player, r.key, done[1])
         return True
 
     def decline(self):

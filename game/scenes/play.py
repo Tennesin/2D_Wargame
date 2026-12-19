@@ -5,7 +5,7 @@ import pygame
 
 from engine import PLAYER_TEAM, WORLD
 from inputs import InputHandler, AMMO_HOTKEYS, key_label, Action
-from ui import AmmoBar, TankPanel, SILHOUETTE_BOX, DELETE_BUTTON_COLORS
+from ui import AmmoBar, TankPanel, SILHOUETTE_BOX, DELETE_BUTTON_COLORS, KillFeed
 from vehicles import make_vehicle, AMMO_TYPES, RENDERERS, build_silhouette
 from world import Camera, WorldGenerator
 
@@ -13,6 +13,7 @@ from ..content import texts
 from ..hud.notifications import Notifier
 from ..hud.mode_layers import make_mode_hud
 from ..hud.tank_panel_link import TankPanelLink
+from ..hud.kill_feed_link import KillFeedLink
 from ..match.match import Match
 from ..match.rules import make_rules
 from ..view.play_view import PlayView
@@ -63,11 +64,13 @@ class PlayScene(Scene):
         self.camera.center_on(*tank.hull_obb()[:2])
         self.mode_hud.attach(self.match)
         self.panel_link = TankPanelLink(self.tank_panel, tank, self.match.modes)
+        self.kill_feed = KillFeed()
+        self.kill_link = KillFeedLink(self.kill_feed, self.match.fleet)
 
         yield 0.55, texts.LOADING_SCENERY
         self.view = PlayView(WorldGenerator(self.seed), self._clock, self.match,
-                             self.ammo_bar, self.tank_panel,
-                             self.notifier, session.settings, self.mode_hud)
+                             self.ammo_bar, self.tank_panel, self.notifier, session.settings,
+                             self.mode_hud, self.kill_feed)
         self.view.renderer.set_anchor(tank.x, tank.y)
         for part in self.view.renderer.preload_iter(self.camera):
             yield 0.60 + 0.40 * part
@@ -135,6 +138,8 @@ class PlayScene(Scene):
             self.view.handle_hotkeys()
 
         self.match.update(dt, size)
+        self.kill_link.update()
+        self.kill_feed.update(dt)
         self.mode_hud.update(dt)
         self.panel_link.update()
         if not self.match.player.alive:
