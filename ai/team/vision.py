@@ -34,6 +34,7 @@ class VisionBoard:
         self.last_contact = -1e9     # когда команда в последний раз хоть кого-то видела
         self.observers = []
         self.fans = []
+        self._fan_obs = []
         self.last_seen = {}
         self._visible = {}
         self._acc = interval
@@ -96,28 +97,38 @@ class VisionBoard:
             key = id(obs)
             entry = self._fan_cache.get(key)
             if entry is None:
-                stale.append((math.inf, key, ox, oy, r, bl))
+                stale.append((math.inf, key, ox, oy, r, bl, obs))
                 continue
             live[key] = entry
             moved = (ox - entry[1]) ** 2 + (oy - entry[2]) ** 2
             if entry[3] != sig:
-                stale.append((1e12 + moved, key, ox, oy, r, bl))
+                stale.append((1e12 + moved, key, ox, oy, r, bl, obs))
             elif moved > FAN_MOVE_PX ** 2:
-                stale.append((moved, key, ox, oy, r, bl))
+                stale.append((moved, key, ox, oy, r, bl, obs))
         stale.sort(key=lambda s: -s[0])
         budget = FANS_PER_TICK
-        for score, key, ox, oy, r, bl in stale:
+        for score, key, ox, oy, r, bl, obs in stale:
             if score != math.inf:
                 if budget <= 0:
                     break
                 budget -= 1
             fan = build_fan(bl, ox, oy, r)
-            live[key] = (fan, ox, oy, sig)
-            self.explored.reveal(fan.points)
-            for obj in fan.seen:                              # увиденные камни и стены запоминаются целиком
-                self.explored.reveal(blocker_points(obj))
+            live[key] = (fan, ox, oy, sig, obs)
+            self.explored.reveal(fan.points, [blocker_points(obj) for obj in fan.seen])
         self._fan_cache = live
         self.fans = [e[0] for e in live.values()]
+        self._fan_obs = [(e[0], e[4]) for e in live.values()]
+
+    def live_fans(self, glide=False):
+        """Веера для РИСОВАНИЯ: [(веер, dx, dy)]."""
+        if not glide:
+            return [(fan, 0.0, 0.0) for fan, _ in self._fan_obs]
+        out = []
+        for fan, obs in self._fan_obs:
+            if obs.alive:
+                ox, oy = obs.hull_obb()[:2]
+                out.append((fan, ox - fan.x, oy - fan.y))
+        return out
 
     # ---------- запросы ----------
     def is_visible(self, tank):

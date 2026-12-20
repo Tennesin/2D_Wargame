@@ -2,7 +2,6 @@
 Картинка-сетка: чёрный пиксель = не исследовано, серый = команда там уже видела. Игровой логики нет."""
 import math
 import pygame
-from pygame import gfxdraw
 
 from engine import PX_PER_M, QUALITY
 
@@ -14,6 +13,7 @@ class ExploredMap:
         if cell_m is None:
             cell_m = QUALITY.explored_cell_m
         self._smooth = QUALITY.explored_smooth
+        self._ss = max(1, int(QUALITY.explored_ss))
         self.cell_px = cell_m * PX_PER_M
         self.half_w = width_m * PX_PER_M / 2.0
         self.half_h = length_m * PX_PER_M / 2.0
@@ -22,18 +22,42 @@ class ExploredMap:
         self.surface = pygame.Surface((self.cols, self.rows), 0, 32)
         self.surface.fill((0, 0, 0))
 
-    def reveal(self, points):
-        """Пометить разведанным многоугольник (мировые px), например веер обзора."""
-        if len(points) < 3:
-            return
+    def _to_grid(self, points):
         cp = self.cell_px
-        if self._smooth:
-            pts = [(round((x + self.half_w) / cp), round((y + self.half_h) / cp)) for x, y in points]
-            gfxdraw.filled_polygon(self.surface, pts, LIGHT_EXPLORED)
-            gfxdraw.aapolygon(self.surface, pts, LIGHT_EXPLORED)
+        return [((x + self.half_w) / cp, (y + self.half_h) / cp) for x, y in points]
+
+    def reveal(self, points, extra=()):
+        """Пометить разведанным многоугольник (мировые px), например веер обзора.
+        extra: ещё многоугольники (увиденные камни и стены), они пишутся за тот же проход."""
+        polys = [self._to_grid(p) for p in (points, *extra) if len(p) >= 3]
+        if not polys:
             return
-        grid = [((x + self.half_w) / cp, (y + self.half_h) / cp) for x, y in points]
-        pygame.draw.polygon(self.surface, LIGHT_EXPLORED, grid)
+        if self._smooth:
+            self._reveal_smooth(polys)
+            return
+        for grid in polys:
+            pygame.draw.polygon(self.surface, LIGHT_EXPLORED, grid)
+
+    def _reveal_smooth(self, polys):
+        """Многоугольники рисуются в буфере в ss раз крупнее ячейки с дробными координатами,
+        затем усредняются до размера ячеек (доля покрытия даёт честный серый на краю) и
+        накладываются на память через MAX: уже разведанное никогда не темнеет."""
+        xs = [p[0] for g in polys for p in g]
+        ys = [p[1] for g in polys for p in g]
+        x0 = max(0, math.floor(min(xs)) - 1)
+        y0 = max(0, math.floor(min(ys)) - 1)
+        x1 = min(self.cols, math.ceil(max(xs)) + 1)
+        y1 = min(self.rows, math.ceil(max(ys)) + 1)
+        w, h = x1 - x0, y1 - y0
+        if w <= 0 or h <= 0:
+            return
+        ss = self._ss
+        big = pygame.Surface((w * ss, h * ss), 0, 32)
+        big.fill((0, 0, 0))
+        for grid in polys:
+            pygame.draw.polygon(big, LIGHT_EXPLORED, [((gx - x0) * ss, (gy - y0) * ss) for gx, gy in grid])
+        patch = pygame.transform.smoothscale(big, (w, h)) if ss > 1 else big
+        self.surface.blit(patch, (x0, y0), special_flags=pygame.BLEND_RGB_MAX)
 
     def is_explored(self, x, y):
         i = int((x + self.half_w) // self.cell_px)

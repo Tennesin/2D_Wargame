@@ -19,6 +19,7 @@ class FogRenderer:
         if not vision.fog_on:
             return
         k = QUALITY.fog_downscale
+        glide, aa = QUALITY.fog_glide, QUALITY.fog_aa_fans
         w, h = screen.get_size()
         left, top = camera.origin_px()
         ox, oy = left // k, top // k                 # сетка привязана к мировым пикселям: края не «ползут» при движении
@@ -36,21 +37,27 @@ class FogRenderer:
 
         small.fill(LIGHT_EXPLORED)                   # за краем мира: как разведанное
         self._paste_explored(small, vision.explored, z, ox, oy, (x0, y0, x1, y1))
-        for fan in vision.board.fans:
+        for fan, dx, dy in vision.board.live_fans(glide):
             r = fan.radius
-            if fan.x + r < x0 or fan.x - r > x1 or fan.y + r < y0 or fan.y - r > y1:
+            cx, cy = fan.x + dx, fan.y + dy
+            if cx + r < x0 or cx - r > x1 or cy + r < y0 or cy - r > y1:
                 continue
-            pygame.draw.polygon(small, LIGHT_VISIBLE,
-                                [(x * z - ox, y * z - oy) for x, y in fan.points])
-            for obj in fan.seen:
-                pygame.draw.polygon(small, LIGHT_VISIBLE,
-                                    [(x * z - ox, y * z - oy) for x, y in blocker_points(obj)])
+            self._light(small, [((x + dx) * z - ox, (y + dy) * z - oy) for x, y in fan.points], aa)
+            for obj in fan.seen:                     # камни и стены стоят на месте: их не сдвигаем
+                self._light(small, [(x * z - ox, y * z - oy) for x, y in blocker_points(obj)], aa)
 
         if QUALITY.fog_soften_div > 1:
             self._soften(small, QUALITY.fog_soften_div)
 
         pygame.transform.smoothscale(small, big.get_size(), big)
         screen.blit(big, (-rx, -ry), special_flags=pygame.BLEND_RGB_MULT)
+
+    @staticmethod
+    def _light(small, pts, aa):
+        """Освещённая область."""
+        pygame.draw.polygon(small, LIGHT_VISIBLE, pts)
+        if aa:
+            pygame.draw.aalines(small, LIGHT_VISIBLE, True, pts)
 
     def _soften(self, small, div):
         """Растушёвка границы обзора: уменьшаем маску в div раз и растягиваем обратно (без циклов)."""

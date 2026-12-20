@@ -6,14 +6,17 @@ class Quality:
     key: str
     # --- туман войны ---
     explored_cell_m: float     # размер ячейки памяти разведанного, м
-    explored_smooth: bool      # рисовать разведанное со сглаживанием краёв (gfxdraw)
+    explored_smooth: bool      # писать разведанное через суперсэмплинг (края без «лесенки»)
+    explored_ss: int           # во сколько раз крупнее временный буфер при записи (нужен при explored_smooth)
     fog_downscale: int         # во сколько раз карта освещённости меньше экрана
     fog_soften_div: int        # растушёвка границы обзора: 0 выключена, N — уменьшение в N раз и обратно
+    fog_glide: bool            # веера обзора скользят вместе с наблюдателем между пересчётами
+    fog_aa_fans: bool          # края вееров рисуются со сглаживанием (дробные координаты)
 
-QUALITY_PERFORMANCE = Quality("performance", explored_cell_m=2.0, explored_smooth=False,
-                              fog_downscale=4, fog_soften_div=0)
-QUALITY_VISUAL = Quality("visual", explored_cell_m=1.0, explored_smooth=True,
-                         fog_downscale=2, fog_soften_div=3)
+QUALITY_PERFORMANCE = Quality("performance", explored_cell_m=2.0, explored_smooth=False, explored_ss=1,
+                              fog_downscale=4, fog_soften_div=0, fog_glide=False, fog_aa_fans=False)
+QUALITY_VISUAL = Quality("visual", explored_cell_m=0.5, explored_smooth=True, explored_ss=3,
+                         fog_downscale=2, fog_soften_div=3, fog_glide=True, fog_aa_fans=True)
 
 QUALITY_PRESETS = {q.key: q for q in (QUALITY_PERFORMANCE, QUALITY_VISUAL)}
 QUALITY_KEYS = tuple(QUALITY_PRESETS)
