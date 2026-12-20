@@ -3,7 +3,7 @@ import sys
 import traceback
 import pygame
 
-from engine import blur_surface
+from engine import blur_surface, QUALITY
 from .content import texts
 from .config import GAME_TITLE, BACKGROUND_ENABLED
 from .background import Backdrop
@@ -45,6 +45,7 @@ class App:
         self.clock = pygame.time.Clock()
         self.seed = seed                                            # None: у каждой новой игры свой случайный мир
         self.session = Session()                                    # настройки техники живут здесь, пока открыто приложение
+        QUALITY.apply(self.session.settings.graphics)               # профиль качества читают рендереры
         self.backdrop = Backdrop(self.session)                      # фоновая симуляция (создаётся лениво, при первом показе)
 
         self.running = True
@@ -93,7 +94,7 @@ class App:
 
     def show_settings(self):
         self._next = lambda: SettingsScene(self.session.settings,
-                                           on_back=self.show_menu, on_quit=self.quit)
+                                           on_back=self._leave_settings, on_quit=self.quit)
 
     def show_instruction(self):
         self._next = lambda: InstructionScene(on_back=self.show_menu, on_quit=self.quit)
@@ -133,6 +134,19 @@ class App:
     def quit(self):
         self.session.save()
         self.running = False
+
+    def _leave_settings(self):
+        """Выход из настроек: профиль графики мог смениться."""
+        self.apply_graphics()
+        self.show_menu()
+
+    def apply_graphics(self):
+        """Применить профиль из настроек. Фон меню пересоберётся, если профиль сменился."""
+        key = self.session.settings.graphics
+        if QUALITY.key == key:
+            return
+        QUALITY.apply(key)
+        self.backdrop.release()
 
     def _load(self, task):
         """Показать экран загрузки."""

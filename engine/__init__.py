@@ -20,6 +20,7 @@ from .noise import hash_int, hash_float, value_noise, SEED_SALT
 from .gfx import (FONT_SIZE_TITLE, FONT_SIZE_HEADER, FONT_SIZE_LABEL,
                   get_font, get_text, wrap_text, AlphaLayer, blur_surface)
 from .commands import VehicleCommand, Shot, AmmoStats, ArtilleryStats
+from .quality import QUALITY, Quality, QUALITY_PRESETS, QUALITY_KEYS, DEFAULT_QUALITY
 
 __all__ = [
     "PX_PER_M", "WORLD", "WORLD_MIN_M", "WORLD_MAX_M", "WORLD_DEFAULT_M",
@@ -36,5 +37,6 @@ __all__ = [
     "FONT_SIZE_TITLE", "FONT_SIZE_HEADER", "FONT_SIZE_LABEL",
     "get_font", "get_text", "wrap_text", "AlphaLayer", "blur_surface",
     "VehicleCommand", "Shot", "AmmoStats", "ArtilleryStats",
-    "Contact", "obb_corners", "clip_convex", "polygon_centroid", "obb_poly_contact"
+    "Contact", "obb_corners", "clip_convex", "polygon_centroid", "obb_poly_contact",
+    "QUALITY", "Quality", "QUALITY_PRESETS", "QUALITY_KEYS", "DEFAULT_QUALITY",
 ]

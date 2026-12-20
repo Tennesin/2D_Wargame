@@ -2,27 +2,30 @@
 import math
 import pygame
 
+from engine import QUALITY
 from world.explored import LIGHT_EXPLORED
 from world.vision import blocker_points
 
-FOG_DOWNSCALE = 4                    # во сколько раз карта освещённости меньше экрана
 LIGHT_VISIBLE = (255, 255, 255)
 
 class FogRenderer:
     def __init__(self):
         self._small = None
         self._big = None
+        self._tiny = None                            # буфер растушёвки
+        self._k = None                               # во сколько раз карта освещённости меньше экрана
 
     def draw(self, screen, camera, vision):
         if not vision.fog_on:
             return
-        k = FOG_DOWNSCALE
+        k = QUALITY.fog_downscale
         w, h = screen.get_size()
         left, top = camera.origin_px()
         ox, oy = left // k, top // k                 # сетка привязана к мировым пикселям: края не «ползут» при движении
         rx, ry = left - ox * k, top - oy * k
         sw, sh = w // k + 3, h // k + 3
-        if self._small is None or self._small.get_size() != (sw, sh):
+        if self._small is None or self._small.get_size() != (sw, sh) or self._k != k:
+            self._k = k
             self._small = pygame.Surface((sw, sh), 0, 32)
             self._big = pygame.Surface((sw * k, sh * k), 0, 32)
         small, big = self._small, self._big
@@ -43,8 +46,20 @@ class FogRenderer:
                 pygame.draw.polygon(small, LIGHT_VISIBLE,
                                     [(x * z - ox, y * z - oy) for x, y in blocker_points(obj)])
 
+        if QUALITY.fog_soften_div > 1:
+            self._soften(small, QUALITY.fog_soften_div)
+
         pygame.transform.smoothscale(small, big.get_size(), big)
         screen.blit(big, (-rx, -ry), special_flags=pygame.BLEND_RGB_MULT)
+
+    def _soften(self, small, div):
+        """Растушёвка границы обзора: уменьшаем маску в div раз и растягиваем обратно (без циклов)."""
+        sw, sh = small.get_size()
+        size = (max(1, sw // div), max(1, sh // div))
+        if self._tiny is None or self._tiny.get_size() != size:
+            self._tiny = pygame.Surface(size, 0, 32)
+        pygame.transform.smoothscale(small, size, self._tiny)
+        pygame.transform.smoothscale(self._tiny, (sw, sh), small)
 
     @staticmethod
     def _paste_explored(small, explored, z, ox, oy, view):

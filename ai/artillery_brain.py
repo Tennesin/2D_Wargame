@@ -1,6 +1,4 @@
-"""ai/artillery_brain.py — мозг САУ: держать дистанцию, отходить из мёртвой зоны, бить по упреждённой точке.
-Не стреляет, если фугас накроет союзника (при включённом friendly_fire).
-Тот же интерфейс, что у BotBrain: think(dt, me, enemy, ctx) -> VehicleCommand."""
+"""ai/artillery_brain.py — мозг САУ: держать дистанцию, отходить из мёртвой зоны, бить по упреждённой точке."""
 import math
 from enum import Enum, auto
 
