@@ -94,7 +94,7 @@ class ViewFan:
             return d <= max(d1, d2)
         return d <= d1 * d2 * math.sin(span) / denom
 
-def build_fan(blockers, x, y, radius, rays=FAN_RAYS, max_rays=MAX_FAN_RAYS):
+def build_fan(blockers, x, y, radius, rays=FAN_RAYS, max_rays=MAX_FAN_RAYS, reveal_px=REVEAL_PX):
     """Веер обзора из точки (x, y)."""
     angles = [TAU * i / rays for i in range(rays)]
     budget = max_rays - rays
@@ -126,7 +126,7 @@ def build_fan(blockers, x, y, radius, rays=FAN_RAYS, max_rays=MAX_FAN_RAYS):
         if obj is not None:
             seen[id(obj)] = obj
         if t < 1.0:
-            t = min(1.0, t + REVEAL_PX / radius)
+            t = min(1.0, t + reveal_px / radius)
         dists.append(t * radius)
     return ViewFan(x, y, radius, angles, dists, list(seen.values()))
 

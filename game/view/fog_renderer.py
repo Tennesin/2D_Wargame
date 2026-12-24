@@ -37,13 +37,16 @@ class FogRenderer:
 
         small.fill(LIGHT_EXPLORED)                   # за краем мира: как разведанное
         self._paste_explored(small, vision.explored, z, ox, oy, (x0, y0, x1, y1))
+        partial = QUALITY.fog_partial_rocks
         for fan, dx, dy in vision.board.live_fans(glide):
             r = fan.radius
             cx, cy = fan.x + dx, fan.y + dy
             if cx + r < x0 or cx - r > x1 or cy + r < y0 or cy - r > y1:
                 continue
             self._light(small, [((x + dx) * z - ox, (y + dy) * z - oy) for x, y in fan.points], aa)
-            for obj in fan.seen:                     # камни и стены стоят на месте: их не сдвигаем
+            if partial:
+                continue
+            for obj in fan.seen:
                 self._light(small, [(x * z - ox, y * z - oy) for x, y in blocker_points(obj)], aa)
 
         if QUALITY.fog_soften_div > 1:

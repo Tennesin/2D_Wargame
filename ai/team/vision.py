@@ -1,8 +1,9 @@
 """ai/team/vision.py — командное знание о противнике: кого команда видит сейчас, где видела в последний раз,
 какие веера обзора у живых союзников."""
 import math
+import time
 
-from engine import PX_PER_M
+from engine import PX_PER_M, QUALITY
 from world.vision import blockers_near, can_see, build_fan, blocker_points
 
 SPOT_INTERVAL_S = 0.10        # как часто пересчитываем, кого видим
@@ -14,6 +15,9 @@ SIGHTING_MEMORY_S = 45.0      # как долго помним, где виде�
 EXTRAPOLATE_MAX_S = 6.0       # насколько вперёд по скорости продолжаем его путь в search_point
 KNOWN_GRACE_S = 1.5           # потерянный из виду враг остаётся «известным» ещё столько секунд
 AWARE_M = 10.0                # враг ближе этого известен всегда (корпус рядом чувствуется и сквозь стену)
+RENDER_MOVE_PX = 0.10 * PX_PER_M   # наблюдатель сдвинулся больше: веер для рисунка строится заново
+RENDER_FAN_BUDGET_S = 0.005        # сколько секунд за кадр можно тратить на такие пересчёты
+RENDER_REVEAL_PX = 120.0           # на сколько px луч заходит за камень: видимая часть камня
 
 class Sighting:
     """Последнее наблюдение врага."""
@@ -35,6 +39,7 @@ class VisionBoard:
         self.observers = []
         self.fans = []
         self._fan_obs = []
+        self._draw_cache = {}
         self.last_seen = {}
         self._visible = {}
         self._acc = interval
@@ -114,7 +119,9 @@ class VisionBoard:
                 budget -= 1
             fan = build_fan(bl, ox, oy, r)
             live[key] = (fan, ox, oy, sig, obs)
-            self.explored.reveal(fan.points, [blocker_points(obj) for obj in fan.seen])
+            if not QUALITY.fog_glide:
+                extra = [] if QUALITY.fog_partial_rocks else [blocker_points(o) for o in fan.seen]
+                self.explored.reveal(fan.points, extra)
         self._fan_cache = live
         self.fans = [e[0] for e in live.values()]
         self._fan_obs = [(e[0], e[4]) for e in live.values()]
@@ -123,11 +130,51 @@ class VisionBoard:
         """Веера для РИСОВАНИЯ: [(веер, dx, dy)]."""
         if not glide:
             return [(fan, 0.0, 0.0) for fan, _ in self._fan_obs]
+        return self._render_fans()
+
+    def _render_fans(self):
+        sig = (len(self.walls.items), self._rock_ver)
+        cache = self._draw_cache
+        jobs, fresh = [], {}
+        for obs in self.observers:
+            if not obs.alive:
+                continue
+            ox, oy = obs.hull_obb()[:2]
+            e = cache.get(id(obs))
+            if e is None:
+                jobs.append((math.inf, obs, ox, oy, None))
+                continue
+            moved = (ox - e[1]) ** 2 + (oy - e[2]) ** 2
+            if e[3] != sig:
+                jobs.append((1e12 + moved, obs, ox, oy, e))
+            elif moved > RENDER_MOVE_PX ** 2:
+                jobs.append((moved, obs, ox, oy, e))
+            else:
+                fresh[id(obs)] = e
+
+        jobs.sort(key=lambda j: -j[0])                    # сначала те, кто сильнее всего сдвинулся
+        deadline = time.perf_counter() + RENDER_FAN_BUDGET_S
+        for i, (_, obs, ox, oy, old) in enumerate(jobs):
+            if old is not None and i > 0 and time.perf_counter() >= deadline:
+                fresh[id(obs)] = old                      # не успели: рисуем прежний веер со сдвигом
+                continue
+            r = obs.vision_px
+            bl = blockers_near(self.terrain, self.walls, ox, oy, r + BLOCKER_MARGIN_PX)
+            fan = build_fan(bl, ox, oy, r, reveal_px=RENDER_REVEAL_PX)
+            rx, ry = (ox, oy) if old is None else (old[5], old[6])
+            if self.explored is not None and (
+                    old is None or old[3] != sig or (ox - rx) ** 2 + (oy - ry) ** 2 > FAN_MOVE_PX ** 2):
+                extra = [] if QUALITY.fog_partial_rocks else [blocker_points(o) for o in fan.seen]
+                self.explored.reveal(fan.points, extra)
+                rx, ry = ox, oy
+            fresh[id(obs)] = [fan, ox, oy, sig, obs, rx, ry]
+
+        self._draw_cache = fresh
         out = []
-        for fan, obs in self._fan_obs:
-            if obs.alive:
-                ox, oy = obs.hull_obb()[:2]
-                out.append((fan, ox - fan.x, oy - fan.y))
+        for e in fresh.values():
+            fan, obs = e[0], e[4]
+            ox, oy = obs.hull_obb()[:2]
+            out.append((fan, ox - fan.x, oy - fan.y))     # у свежего веера смещение почти ноль
         return out
 
     # ---------- запросы ----------
