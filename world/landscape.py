@@ -8,6 +8,7 @@ from engine import PX_PER_M, WORLD_MAX_M
 
 CELL_PX = PX_PER_M            # размер клетки, px мира (1 м)
 BLOCK_CELLS = 32              # блок для кэшей рендера: 32 x 32 клетки
+TOUCH_MARGIN = 4              # на столько клеток за свой край «смотрит» текстура блока
 
 L_GRASS, L_MUD, L_SHALLOWS, L_WATER, L_DEEP = 0, 1, 2, 3, 4
 MAX_LEVEL = L_DEEP
@@ -48,8 +49,8 @@ class Landscape:
     def _touch(self, i0, i1, j0, j1):
         """Отметить изменение клеток. Границу расширяем на клетку: текстура блока читает соседей."""
         self._has_deep = None
-        i0, j0 = max(0, i0 - 1), max(0, j0 - 1)
-        i1, j1 = min(self.cols - 1, i1 + 1), min(self.rows - 1, j1 + 1)
+        i0, j0 = max(0, i0 - TOUCH_MARGIN), max(0, j0 - TOUCH_MARGIN)
+        i1, j1 = min(self.cols - 1, i1 + TOUCH_MARGIN), min(self.rows - 1, j1 + TOUCH_MARGIN)
         if i1 < i0 or j1 < j0:
             return
         for by in range(j0 // BLOCK_CELLS, j1 // BLOCK_CELLS + 1):
@@ -154,9 +155,7 @@ class Landscape:
             self._touch(lo, hi, j0, j1)
 
     def deepen_circle(self, x, y, r_px, done, blocked=None):
-        """Углубить круг (мировые px): каждая клетка меняется ОДИН раз за мазок. done: bytearray размером
-        cols * rows, помнит клетки, уже тронутые этим мазком (его создаёт и сбрасывает инструмент).
-        blocked(i, j) -> bool: сюда глубокая вода не допускается; такая клетка остаётся на уровне «вода»."""
+        """Углубить круг (мировые px): каждая клетка меняется ОДИН раз за мазок."""
         cols, data = self.cols, self.data
         cx = (x + self.half_w_px) / CELL_PX
         cy = (y + self.half_h_px) / CELL_PX

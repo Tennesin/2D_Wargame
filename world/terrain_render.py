@@ -4,8 +4,8 @@ import time
 
 import pygame
 
-from engine import CONCRETE_SIDE, OUTLINE_DARK, LRUCache, PX_PER_M, shrink_polygon
-from .landscape import BLOCK_CELLS, L_MUD, L_SHALLOWS, L_WATER, L_DEEP
+from engine import CONCRETE_SIDE, OUTLINE_DARK, LRUCache, PX_PER_M, QUALITY, shrink_polygon
+from .landscape import BLOCK_CELLS, L_GRASS, L_MUD, L_SHALLOWS, L_WATER, L_DEEP
 from .terrain import ROCK
 
 MIN_SCREEN_R = 1.5           # камни мельче этого радиуса (экранные px) не рисуем
@@ -18,7 +18,9 @@ DEEP_FILL = (44, 106, 158)
 DEEP_EDGE = (34, 84, 130)
 
 MUD_FILL = (108, 86, 58)
-MUD_EDGE = (72, 56, 40)
+MUD_EDGE = (132, 112, 80)        # край грязи светлее: замедляет частично
+MUD_CORE_FILL = (76, 58, 38)     # сердцевина темнее: полное замедление
+MUD_CORE_EDGE = (92, 72, 48)
 
 ROCK_SHADOW = (40, 62, 40)
 ROCK_SIDE = CONCRETE_SIDE
@@ -28,19 +30,24 @@ ROCK_LIT = (178, 178, 182)
 ROCK_FACET = (118, 118, 122)
 
 # --- блоки воды ---
-K = 6                        # пикселей текстуры на клетку
-PAD = 1                      # клетки соседей по краю блока (для плавного контура)
+PAD = 4                      # клетки соседей по краю блока (контур и сердцевина грязи)
+DETAIL_PX_M = (12.0, 20.0)   # выше этих «экранных px на метр» берётся следующая ступень детализации
 FILL_LEVEL = 128             # порог заливки (0..255 после растяжения маски)
-EDGE_LEVEL = 84              # порог кромки: ниже заливки, поэтому вокруг неё остаётся рамка
+EDGE_LEVEL = 84              # порог кромки
+EDGE_LEVEL_ROUND = 60        # то же при скруглении (переход там вдвое уже)
 BUILD_MS = 8.0               # сколько мс за кадр можно тратить на сборку блоков
-BLOCK_CACHE = 500
-SCALED_CACHE = 200
-WATER_PRELOAD_MAX = 600      # сколько текстур воды (≈150 КБ каждая) предзагружать впрок за пределами экрана
+BLOCK_CACHE = 500            # блоки базовой ступени
+DETAIL_CACHE = 96            # подробные блоки (до 0.6 МБ каждый)
+WATER_PRELOAD_MAX = 600      # сколько текстур воды предзагружать впрок за пределами экрана
 PALETTE = [(0, 0, 0), (255, 255, 255)]
 
 def _table(test):
     """Таблица для bytes.translate: уровень клетки -> 1, если клетка входит в слой."""
     return bytes(1 if test(v) else 0 for v in range(256))
+
+_WET_ASCII = bytes(48 if v == L_GRASS else 49 for v in range(256))    # "0" / "1"
+_MUD_ASCII = bytes(49 if v == L_MUD else 48 for v in range(256))
+_FROM_ASCII = bytes.maketrans(b"01", b"\x00\x01")
 
 LAYERS = (    # снизу вверх: (таблица, заливка, кромка)
     (_table(lambda v: v == L_MUD), MUD_FILL, MUD_EDGE),
@@ -63,11 +70,41 @@ def _window(grid, bx, by):
         rows.append(seg[:1] * (a - i0) + seg + seg[-1:] * (i0 + n - b))
     return b"".join(rows), n
 
+def _mud_core(window, n):
+    """Клетки грязи, вокруг которых в радиусе 2 клеток нет травы. Каждая строка окна
+    превращается в число (бит на клетку), поэтому проверка идёт сдвигами, без цикла по клеткам."""
+    segs = [window[j * n:(j + 1) * n] for j in range(n)]
+    wet = [int(s.translate(_WET_ASCII), 2) for s in segs]
+    near = [r & (r << 1) & (r >> 1) for r in wet]             # клетка и соседи слева и справа
+    out = bytearray(n * n)
+    for j in range(2, n - 2):
+        row = (near[j] & (wet[j] << 2) & (wet[j] >> 2)
+               & near[j - 1] & near[j + 1] & wet[j - 2] & wet[j + 2])
+        row &= int(segs[j].translate(_MUD_ASCII), 2)
+        if row:
+            out[j * n:(j + 1) * n] = format(row, f"0{n}b").encode().translate(_FROM_ASCII)
+    return bytes(out)
+
+def _upscale(bits, n, k, rounded):
+    """Маска клеток -> растянутая картинка (k px на клетку) и сдвиг, при котором
+    центры клеток встают точно на свои места."""
+    small = pygame.image.frombuffer(bits, (n, n), "P")
+    small.set_palette(PALETTE)
+    src, s = small.convert(), 1
+    if rounded:
+        src, s = pygame.transform.scale2x(src), 2             # срезает «лесенку», одиночные клетки целы
+    side = round((n * s - 1) * k / s)
+    big = pygame.transform.smoothscale(src, (side, side))
+    return big, round(k / (2 * s)) - PAD * k
+
 class TerrainRenderer:
     def __init__(self, wide=False):
         self.wide = wide
-        self._blocks = LRUCache(BLOCK_CACHE)
-        self._scaled = LRUCache(SCALED_CACHE)
+        self._steps = QUALITY.water_px
+        self._round = QUALITY.water_round
+        self._blocks = LRUCache(BLOCK_CACHE)         # базовая ступень
+        self._detail = LRUCache(DETAIL_CACHE)        # подробные ступени
+        self._scaled = LRUCache()
         self._zoom = None
 
     # ==========================================
@@ -84,52 +121,63 @@ class TerrainRenderer:
         return [(bx, by) for by in range(j0 // BLOCK_CELLS, j1 // BLOCK_CELLS + 1)
                 for bx in range(i0 // BLOCK_CELLS, i1 // BLOCK_CELLS + 1)]
 
-    def _build_block(self, grid, bx, by):
-        """Текстура блока (BLOCK_CELLS*K px, с прозрачностью) или None, если в блоке только трава."""
+    def _step(self, zoom):
+        """Пикселей на клетку для этого зума."""
+        level = sum(PX_PER_M * zoom > t for t in DETAIL_PX_M)
+        return self._steps[min(level, len(self._steps) - 1)]
+
+    def _slot(self, bx, by, k):
+        """(кэш, ключ) для блока ступени k."""
+        if k == self._steps[0]:
+            return self._blocks, (bx, by)
+        return self._detail, (bx, by, k)
+
+    def _build_block(self, grid, bx, by, k):
+        """Текстура блока (BLOCK_CELLS*k px, с прозрачностью) или None, если в блоке только трава."""
         window, n = _window(grid, bx, by)
         if window.count(0) == len(window):
             return None
-        side = BLOCK_CELLS * K
+        side = BLOCK_CELLS * k
         out = pygame.Surface((side, side), pygame.SRCALPHA)
         out.fill((*SHALLOW_FOAM, 0))             # цвет «прозрачных» пикселей: без тёмной каймы при растяжении
+        layers = [(window.translate(table), fill, edge) for table, fill, edge in LAYERS]
+        layers.insert(1, (_mud_core(window, n), MUD_CORE_FILL, MUD_CORE_EDGE))    # над грязью, под водой
+        edge_level = EDGE_LEVEL_ROUND if self._round else EDGE_LEVEL
         drawn = False
-        for table, fill, edge in LAYERS:
-            bits = window.translate(table)
+        for bits, fill, edge in layers:
             if 1 not in bits:
                 continue
-            small = pygame.image.frombuffer(bits, (n, n), "P")
-            small.set_palette(PALETTE)
-            big = pygame.transform.smoothscale(small.convert(), (n * K, n * K))
-            for level, color in ((EDGE_LEVEL, edge), (FILL_LEVEL, fill)):
+            big, off = _upscale(bits, n, k, self._round)
+            for level, color in ((edge_level, edge), (FILL_LEVEL, fill)):
                 mask = pygame.mask.from_threshold(big, (255, 255, 255, 255), (255 - level,) * 3 + (255,))
                 layer = mask.to_surface(setcolor=(*color, 255), unsetcolor=(*color, 0))
-                out.blit(layer, (-PAD * K, -PAD * K))
+                out.blit(layer, (off, off))
             drawn = True
         if not drawn:
             return None
-        valid_w = min(BLOCK_CELLS, grid.cols - bx * BLOCK_CELLS) * K     # последний блок может быть неполным
-        valid_h = min(BLOCK_CELLS, grid.rows - by * BLOCK_CELLS) * K
+        valid_w = min(BLOCK_CELLS, grid.cols - bx * BLOCK_CELLS) * k     # последний блок может быть неполным
+        valid_h = min(BLOCK_CELLS, grid.rows - by * BLOCK_CELLS) * k
         if valid_w < side:
             out.fill((*SHALLOW_FOAM, 0), (valid_w, 0, side - valid_w, side))
         if valid_h < side:
             out.fill((*SHALLOW_FOAM, 0), (0, valid_h, side, side - valid_h))
         return out
 
-    def _block_texture(self, grid, bx, by):
+    def _block_texture(self, grid, bx, by, k):
         """Текстура блока из кэша или свежесобранная."""
-        key = (bx, by)
+        cache, key = self._slot(bx, by, k)
         ver = grid.block_version(bx, by)
-        entry = self._blocks.get(key)
+        entry = cache.get(key)
         if entry is not None and entry[0] == ver:
             return entry[1]
-        tex = self._build_block(grid, bx, by)
-        self._blocks.put(key, (ver, tex))
-        self._scaled.discard(key)
+        tex = self._build_block(grid, bx, by, k)
+        cache.put(key, (ver, tex))
         return tex
 
     def preload_iter(self, camera, size, terrain):
         """Строит блоки воды по одному, отдавая долю готовности 0..1."""
         grid = terrain.grid
+        base = self._steps[0]
         visible = self._visible_blocks(camera, size, grid)
         blocks = visible
         if self.wide:
@@ -146,12 +194,16 @@ class TerrainRenderer:
         total = max(1, len(blocks))
         textures = 0
         for n, (bx, by) in enumerate(blocks, 1):
-            tex = self._block_texture(grid, bx, by)
+            tex = self._block_texture(grid, bx, by, base)
             if self.wide and n > len(visible) and tex is not None:
                 textures += 1
                 if textures >= WATER_PRELOAD_MAX:              # запас памяти: дальше достроится в бою
                     break
             yield n / total
+        k = self._step(camera.zoom)
+        if k != base:                                          # сразу резкая картинка на старте
+            for bx, by in visible:
+                self._block_texture(grid, bx, by, k)
         yield 1.0
 
     def preload(self, camera, size, terrain):
@@ -159,40 +211,52 @@ class TerrainRenderer:
         for _ in self.preload_iter(camera, size, terrain):
             pass
 
+    def _ready_entry(self, bx, by, k):
+        """Что уже есть в кэше: нужная ступень, иначе базовая. (ступень, запись) или None."""
+        for step in (k, self._steps[0]):
+            cache, key = self._slot(bx, by, step)
+            entry = cache.get(key)
+            if entry is not None:
+                return step, entry
+        return None
+
     def _draw_water(self, screen, camera, grid):
         z = camera.zoom
         if z != self._zoom:                      # зум сменился: масштабированные блоки устарели
             self._zoom = z
             self._scaled.clear()
+        k = self._step(z)
         span = BLOCK_CELLS * PX_PER_M * z
         size = max(1, math.ceil(span))
         left, top = camera.origin_px()
         deadline = time.perf_counter() + BUILD_MS / 1000.0
         built = 0
-        for bx, by in self._visible_blocks(camera, screen.get_size(), grid):
-            key = (bx, by)
+        blocks = self._visible_blocks(camera, screen.get_size(), grid)
+        self._scaled.limit = len(blocks) + 12    # растянутые блоки крупные: лишние не храним
+        for bx, by in blocks:
             ver = grid.block_version(bx, by)
-            entry = self._blocks.get(key)
-            if entry is None or entry[0] != ver:
-                over_budget = built and time.perf_counter() >= deadline
-                if over_budget and entry is None:
-                    continue                     # блока ещё не было вообще: появится на следующем кадре
-                if over_budget:
-                    ver, tex = entry             # бюджет выбран: пока рисуем прежнюю текстуру блока
-                else:
-                    tex = self._block_texture(grid, bx, by)
-                    built += 1
-            else:
-                tex = entry[1]
+            cache, key = self._slot(bx, by, k)
+            entry = cache.get(key)
+            if entry is not None and entry[0] == ver:
+                tex, tag = entry[1], (ver, k)
+            elif not built or time.perf_counter() < deadline:
+                tex, tag = self._block_texture(grid, bx, by, k), (ver, k)
+                built += 1
+            else:                                # бюджет выбран: берём то, что есть
+                ready = self._ready_entry(bx, by, k)
+                if ready is None:
+                    continue                     # появится на следующем кадре
+                step, (old_ver, tex) = ready
+                tag = (old_ver, step)
             if tex is None:
                 continue
-            cached = self._scaled.get(key)
-            if cached is None or cached[0] != ver:
+            cached = self._scaled.get((bx, by))
+            if cached is None or cached[0] != tag:
                 if camera.is_zooming:
                     surf = pygame.transform.scale(tex, (size, size))
                 else:
                     surf = pygame.transform.smoothscale(tex, (size, size))
-                    self._scaled.put(key, (ver, surf))
+                    self._scaled.put((bx, by), (tag, surf))
             else:
                 surf = cached[1]
             x = round((-grid.half_w_px + bx * BLOCK_CELLS * PX_PER_M) * z) - left
@@ -220,18 +284,30 @@ class TerrainRenderer:
             self._draw_rock(screen, pts, cx, cy, r)
 
     @staticmethod
-    def _draw_rock(screen, pts, cx, cy, r):
+    def _fill(screen, color, pts, aa):
+        pygame.draw.polygon(screen, color, pts)
+        if aa:
+            pygame.draw.aalines(screen, color, True, pts)
+
+    def _draw_rock(self, screen, pts, cx, cy, r):
+        aa = QUALITY.rock_aa
         if r >= 4:                                                    # тень (падает вправо-вниз)
             sx, sy = r * 0.10, r * 0.14
-            pygame.draw.polygon(screen, ROCK_SHADOW, [(x + sx, y + sy) for x, y in pts])
-        pygame.draw.polygon(screen, ROCK_SIDE, pts)                   # боковая грань
+            self._fill(screen, ROCK_SHADOW, [(x + sx, y + sy) for x, y in pts], aa)
+        self._fill(screen, ROCK_SIDE, pts, aa)                        # боковая грань
 
         off = -0.06 * r                                               # верхняя грань сдвинута к свету
         top = shrink_polygon(pts, cx, cy, 0.82, off, off)
-        pygame.draw.polygon(screen, ROCK_TOP, top)
+        self._fill(screen, ROCK_TOP, top, aa)
         if r >= 10:                                                   # блик и грани
             lit = shrink_polygon(pts, cx, cy, 0.45, off * 2.0, off * 2.0)
-            pygame.draw.polygon(screen, ROCK_LIT, lit)
+            self._fill(screen, ROCK_LIT, lit, aa)
             for a, b in zip(top, lit):
-                pygame.draw.line(screen, ROCK_FACET, a, b, 1)
-        pygame.draw.polygon(screen, ROCK_OUTLINE, pts, 1)
+                if aa:
+                    pygame.draw.aaline(screen, ROCK_FACET, a, b)
+                else:
+                    pygame.draw.line(screen, ROCK_FACET, a, b, 1)
+        if aa:
+            pygame.draw.aalines(screen, ROCK_OUTLINE, True, pts)
+        else:
+            pygame.draw.polygon(screen, ROCK_OUTLINE, pts, 1)

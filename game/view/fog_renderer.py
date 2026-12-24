@@ -22,9 +22,12 @@ class FogRenderer:
         glide, aa = QUALITY.fog_glide, QUALITY.fog_aa_fans
         w, h = screen.get_size()
         left, top = camera.origin_px()
-        ox, oy = left // k, top // k                 # сетка привязана к мировым пикселям: края не «ползут» при движении
+        div = max(1, QUALITY.fog_soften_div)
+        ox = left // (k * div) * div                 # начало кратно шагу растушёвки
+        oy = top // (k * div) * div
         rx, ry = left - ox * k, top - oy * k
-        sw, sh = w // k + 3, h // k + 3
+        sw = -(-(w // k + div + 2) // div) * div     # ширина тоже кратна div
+        sh = -(-(h // k + div + 2) // div) * div
         if self._small is None or self._small.get_size() != (sw, sh) or self._k != k:
             self._k = k
             self._small = pygame.Surface((sw, sh), 0, 32)

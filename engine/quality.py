@@ -13,12 +13,16 @@ class Quality:
     fog_glide: bool            # веера обзора скользят вместе с наблюдателем между пересчётами
     fog_aa_fans: bool          # края вееров рисуются со сглаживанием
     fog_partial_rocks: bool = False   # камни подсвечиваются только там, куда дотягивается веер
+    # --- вода, грязь, камни ---
+    water_px: tuple = (6,)            # ступени детализации: пикселей текстуры на клетку
+    water_round: bool = False         # скруглять «лесенку» сетки ландшафта
+    rock_aa: bool = False             # сглаженные края камней
 
 QUALITY_PERFORMANCE = Quality("performance", explored_cell_m=2.0, explored_smooth=False, explored_ss=1,
                               fog_downscale=4, fog_soften_div=0, fog_glide=False, fog_aa_fans=False)
 QUALITY_VISUAL = Quality("visual", explored_cell_m=0.5, explored_smooth=True, explored_ss=3,
                          fog_downscale=2, fog_soften_div=3, fog_glide=True, fog_aa_fans=True,
-                         fog_partial_rocks=True)
+                         fog_partial_rocks=True, water_px=(6, 9, 12), water_round=True, rock_aa=True)
 
 QUALITY_PRESETS = {q.key: q for q in (QUALITY_PERFORMANCE, QUALITY_VISUAL)}
 QUALITY_KEYS = tuple(QUALITY_PRESETS)

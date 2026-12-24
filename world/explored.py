@@ -21,14 +21,14 @@ class ExploredMap:
         self.rows = max(1, math.ceil(length_m / cell_m))
         self.surface = pygame.Surface((self.cols, self.rows), 0, 32)
         self.surface.fill((0, 0, 0))
+        self._buf = None                             # общий буфер суперсэмплинга
 
     def _to_grid(self, points):
         cp = self.cell_px
         return [((x + self.half_w) / cp, (y + self.half_h) / cp) for x, y in points]
 
     def reveal(self, points, extra=()):
-        """Пометить разведанным многоугольник (мировые px), например веер обзора.
-        extra: ещё многоугольники (увиденные камни и стены), они пишутся за тот же проход."""
+        """Пометить разведанным многоугольник (мировые px), например веер обзора."""
         polys = [self._to_grid(p) for p in (points, *extra) if len(p) >= 3]
         if not polys:
             return
@@ -52,7 +52,12 @@ class ExploredMap:
         if w <= 0 or h <= 0:
             return
         ss = self._ss
-        big = pygame.Surface((w * ss, h * ss), 0, 32)
+        bw, bh = w * ss, h * ss
+        buf = self._buf
+        if buf is None or buf.get_width() < bw or buf.get_height() < bh:
+            old_w, old_h = (0, 0) if buf is None else buf.get_size()
+            buf = self._buf = pygame.Surface((max(bw, old_w), max(bh, old_h)), 0, 32)
+        big = buf.subsurface((0, 0, bw, bh))
         big.fill((0, 0, 0))
         for grid in polys:
             pygame.draw.polygon(big, LIGHT_EXPLORED, [((gx - x0) * ss, (gy - y0) * ss) for gx, gy in grid])
