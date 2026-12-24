@@ -3,7 +3,10 @@
 import math
 import pygame
 
-from engine import LRUCache, SHADOW_ALPHA, heading_vector, clamp, PX_PER_M, vec_from_local
+from engine import (
+    LRUCache, SHADOW_ALPHA, heading_vector, clamp,
+    PX_PER_M, vec_from_local, QUALITY, blur_silhouette
+)
 from vehicles.chassis.params import (
     TRACK_LINK_M, LIFT_HEIGHT_M, LIFT_K_GEAR, LIFT_K_HULL, LIFT_K_TURRET, LIFT_BASE_K
 )
@@ -26,6 +29,7 @@ BREAK_MARK_OFFSETS = (1.3, 2.9, 4.5)     # м от переднего края �
 
 SHADOW_HULL_M = (0.25, 0.35)             # смещение тени корпуса, м
 SHADOW_TURRET_M = (0.40, 0.55)           # башня выше, поэтому тень дальше
+SHADOW_BLUR_M = 0.15                      # ширина размытия края тени, м («Визуал»)
 
 ANGLE_STEPS = 360
 ANGLE_STEP = 360.0 / ANGLE_STEPS
@@ -77,6 +81,7 @@ class GunVehicleRenderer(HullPartsMixin):
         self._rot_cache = LRUCache(400)
         self._gear_cache = LRUCache(20)
         self._shadow_buf = None
+        self._soft_shadows = QUALITY.soft_shadows
 
     # ---------- что обязан сделать наследник ----------
 
@@ -165,9 +170,12 @@ class GunVehicleRenderer(HullPartsMixin):
         hox, hoy = (round(v * ppm * hs) for v in SHADOW_HULL_M)
         tox, toy = (round(v * ppm * ts) for v in SHADOW_TURRET_M)
         parts = [
-            (self._shadow("gear", spec.layout.key, hull_k, hs, gear_rot), gear_rect.move(hox + ex, hoy + ey)),
-            (self._shadow("hull", (look.hull_key, var), hull_k, hs, hull_rot), hull_rect.move(hox + ex, hoy + ey)),
-            (self._shadow("barrel", barrel_key, turret_k, ts, barrel_rot), barrel_rect.move(tox + ex, toy + ey)),
+            self._shadow_part(self._shadow("gear", spec.layout.key, hull_k, hs, gear_rot),
+                              gear_rect, hox + ex, hoy + ey),
+            self._shadow_part(self._shadow("hull", (look.hull_key, var), hull_k, hs, hull_rot),
+                              hull_rect, hox + ex, hoy + ey),
+            self._shadow_part(self._shadow("barrel", barrel_key, turret_k, ts, barrel_rot),
+                              barrel_rect, tox + ex, toy + ey),
         ]
 
         turret_rot = turret_rect = None
@@ -176,8 +184,9 @@ class GunVehicleRenderer(HullPartsMixin):
             turret_rot = self._rotated("turret", turret_key,
                                        lambda: self._get_turret(team, paint, look, emblem, spec), turret_k, ts)
             turret_rect = turret_rot.get_rect(center=(cx, cy))
-            parts.append((self._shadow("turret", (look.turret_key, var), turret_k, ts, turret_rot),
-                          turret_rect.move(tox + ex, toy + ey)))
+            parts.append(self._shadow_part(
+                self._shadow("turret", (look.turret_key, var), turret_k, ts, turret_rot),
+                turret_rect, tox + ex, toy + ey))
 
         union = parts[0][1].unionall([r for _, r in parts[1:]])
         buf = self._ensure_shadow_buf(union.w, union.h)
@@ -253,9 +262,21 @@ class GunVehicleRenderer(HullPartsMixin):
     def _shadow(self, kind, base_key, bucket, scale, rotated):
         """Тень слоя из уже повёрнутого спрайта."""
         if self._moving and abs(self._k - 1.0) > 1e-4:
-            return self._blacken(rotated)
+            return self._make_shadow(rotated, scale)
         key = ("sil", kind, base_key, bucket, round(scale, 3))
-        return self._sil_cache.get_or_build(key, lambda: self._blacken(rotated))
+        return self._sil_cache.get_or_build(key, lambda: self._make_shadow(rotated, scale))
+
+    def _make_shadow(self, rotated, scale):
+        """Чёрный силуэт, в «Визуале» с размытым краем."""
+        sil = self._blacken(rotated)
+        if not self._soft_shadows:
+            return sil
+        return blur_silhouette(sil, round(SHADOW_BLUR_M * self._ppm * scale))
+
+    @staticmethod
+    def _shadow_part(surf, rect, dx, dy):
+        """(тень, её рамка): центр как у слоя со сдвигом, размер свой (размытая шире)."""
+        return surf, surf.get_rect(center=rect.move(dx, dy).center)
 
     @staticmethod
     def _bucket(angle):

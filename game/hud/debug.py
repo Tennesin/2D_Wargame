@@ -211,7 +211,7 @@ class DebugOverlay:
         started = time.perf_counter()
         vx, vy = t.hull_obb()[:2]
         radius = t.vision_px
-        blockers = blockers_near(self.terrain, self.walls, vx, vy, radius + 500.0)
+        blockers = blockers_near(self.walls, vx, vy, radius + 500.0)
         poly = view_polygon(blockers, vx, vy, radius)
         cam = self.camera
         pygame.draw.polygon(screen, (90, 220, 255), [cam.world_to_screen(x, y) for x, y in poly], 2)

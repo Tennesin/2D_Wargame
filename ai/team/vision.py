@@ -45,11 +45,6 @@ class VisionBoard:
         self._acc = interval
         self._fan_cache = {}
         self._world_sig = None
-        self._rock_ver = 0
-        terrain.rocks.add_move_listener(self._on_rock_moved)
-
-    def _on_rock_moved(self, x, y, r):
-        self._rock_ver += 1
 
     @property
     def active(self):
@@ -70,7 +65,7 @@ class VisionBoard:
         for obs in mine:
             ox, oy = obs.hull_obb()[:2]
             r = obs.vision_px
-            views.append((obs, ox, oy, r, blockers_near(self.terrain, self.walls, ox, oy, r + BLOCKER_MARGIN_PX)))
+            views.append((obs, ox, oy, r, blockers_near(self.walls, ox, oy, r + BLOCKER_MARGIN_PX)))
         self._spot(foes, views)
         if self.explored is not None:
             self._update_fans(views)
@@ -95,7 +90,7 @@ class VisionBoard:
             del self.last_seen[key]
 
     def _update_fans(self, views):
-        sig = (len(self.walls.items), self._rock_ver)
+        sig = len(self.walls.items)
         self._world_sig = sig
         live, stale = {}, []
         for obs, ox, oy, r, bl in views:
@@ -133,7 +128,7 @@ class VisionBoard:
         return self._render_fans()
 
     def _render_fans(self):
-        sig = (len(self.walls.items), self._rock_ver)
+        sig = len(self.walls.items)
         cache = self._draw_cache
         jobs, fresh = [], {}
         for obs in self.observers:
@@ -159,7 +154,7 @@ class VisionBoard:
                 fresh[id(obs)] = old                      # не успели: рисуем прежний веер со сдвигом
                 continue
             r = obs.vision_px
-            bl = blockers_near(self.terrain, self.walls, ox, oy, r + BLOCKER_MARGIN_PX)
+            bl = blockers_near(self.walls, ox, oy, r + BLOCKER_MARGIN_PX)
             fan = build_fan(bl, ox, oy, r, reveal_px=RENDER_REVEAL_PX)
             rx, ry = (ox, oy) if old is None else (old[5], old[6])
             if self.explored is not None and (

@@ -2,7 +2,10 @@
 import math
 import pygame
 
-from engine import PX_PER_M, clamp, CONCRETE_SIDE, OUTLINE_DARK, SHADOW_ALPHA, AlphaLayer
+from engine import (
+    PX_PER_M, clamp, CONCRETE_SIDE, OUTLINE_DARK, SHADOW_ALPHA,
+    AlphaLayer, QUALITY, SOFT_SHADOW_RINGS, draw_soft_shadow
+)
 
 WALL_SIDE = CONCRETE_SIDE
 WALL_TOP = (158, 158, 162)
@@ -26,6 +29,7 @@ class WallRenderer:
 
     def __init__(self):
         self._alpha = AlphaLayer()
+        self._rings = SOFT_SHADOW_RINGS if QUALITY.soft_shadows else ((0.0, 1.0),)
 
     # ---------- помощники ----------
     @staticmethod
@@ -65,30 +69,26 @@ class WallRenderer:
             if self._bounds(quad).inflate(60, 60).colliderect(view):
                 visible.append((wall, quad))
 
-        self._draw_shadows(screen, [quad for _, quad in visible], ppm)
+        self._draw_shadows(screen, camera, visible, ppm)
         for wall, quad in visible:
             self._draw_body(screen, camera, wall, quad, ppm)
             self._draw_cracks(screen, camera, wall)
             if wall is walls.selected:
                 self._draw_selection(screen, camera, wall)
 
-    def _draw_shadows(self, screen, quads, ppm):
+    def _draw_shadows(self, screen, camera, visible, ppm):
         """Все тени за один проход: общий слой, один blit."""
-        if not quads:
+        if not visible:
             return
         ox, oy = (v * ppm for v in SHADOW_OFFSET_M)
-        shapes = [[(x + ox, y + oy) for x, y in quad] for quad in quads]
-        area = self._bounds(shapes[0])
-        for pts in shapes[1:]:
-            area = area.union(self._bounds(pts))
-        area = area.clip(screen.get_rect())
-        if area.w <= 0 or area.h <= 0:
-            return
-        layer = self._alpha.begin(area.size)
-        for pts in shapes:
-            pygame.draw.polygon(layer, (0, 0, 0, SHADOW_ALPHA),
-                                [(x - area.x, y - area.y) for x, y in pts])
-        screen.blit(layer, area.topleft)
+        rings = []
+        for pad_m, k in self._rings:
+            shapes = []
+            for wall, quad in visible:
+                pts = quad if pad_m == 0.0 else self._quad(camera, wall, pad_m * PX_PER_M)
+                shapes.append([(x + ox, y + oy) for x, y in pts])
+            rings.append((k, shapes))
+        draw_soft_shadow(screen, self._alpha, rings, (0, 0, 0), SHADOW_ALPHA)
 
     def _draw_body(self, screen, camera, wall, quad, ppm):
         hw, hl = wall.half_w_px, wall.half_l_px

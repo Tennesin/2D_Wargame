@@ -4,7 +4,10 @@ import time
 
 import pygame
 
-from engine import CONCRETE_SIDE, OUTLINE_DARK, LRUCache, PX_PER_M, QUALITY, shrink_polygon
+from engine import (
+    CONCRETE_SIDE, OUTLINE_DARK, LRUCache, PX_PER_M, QUALITY,
+    shrink_polygon, AlphaLayer, SOFT_SHADOW_RINGS, draw_soft_shadow
+)
 from .landscape import BLOCK_CELLS, L_GRASS, L_MUD, L_SHALLOWS, L_WATER, L_DEEP
 from .terrain import ROCK
 
@@ -23,6 +26,7 @@ MUD_CORE_FILL = (76, 58, 38)     # сердцевина темнее: полно
 MUD_CORE_EDGE = (92, 72, 48)
 
 ROCK_SHADOW = (40, 62, 40)
+ROCK_SHADOW_ALPHA = 190      # плотность мягкой тени камня («Визуал»)
 ROCK_SIDE = CONCRETE_SIDE
 ROCK_OUTLINE = OUTLINE_DARK
 ROCK_TOP = (150, 150, 154)
@@ -106,6 +110,8 @@ class TerrainRenderer:
         self._detail = LRUCache(DETAIL_CACHE)        # подробные ступени
         self._scaled = LRUCache()
         self._zoom = None
+        self._soft_shadows = QUALITY.soft_shadows
+        self._shadow_layer = AlphaLayer()
 
     # ==========================================
     # ВОДА И ГРЯЗЬ
@@ -281,7 +287,7 @@ class TerrainRenderer:
                 continue
             pts = [camera.world_to_screen(x, y) for x, y in p.pts]
             cx, cy = camera.world_to_screen(p.x, p.y)
-            self._draw_rock(screen, pts, cx, cy, r)
+            self._draw_rock(screen, pts, cx, cy, r, z)
 
     @staticmethod
     def _fill(screen, color, pts, aa):
@@ -289,11 +295,10 @@ class TerrainRenderer:
         if aa:
             pygame.draw.aalines(screen, color, True, pts)
 
-    def _draw_rock(self, screen, pts, cx, cy, r):
+    def _draw_rock(self, screen, pts, cx, cy, r, z):
         aa = QUALITY.rock_aa
         if r >= 4:                                                    # тень (падает вправо-вниз)
-            sx, sy = r * 0.10, r * 0.14
-            self._fill(screen, ROCK_SHADOW, [(x + sx, y + sy) for x, y in pts], aa)
+            self._draw_rock_shadow(screen, pts, cx, cy, r, z, aa)
         self._fill(screen, ROCK_SIDE, pts, aa)                        # боковая грань
 
         off = -0.06 * r                                               # верхняя грань сдвинута к свету
@@ -311,3 +316,14 @@ class TerrainRenderer:
             pygame.draw.aalines(screen, ROCK_OUTLINE, True, pts)
         else:
             pygame.draw.polygon(screen, ROCK_OUTLINE, pts, 1)
+
+    def _draw_rock_shadow(self, screen, pts, cx, cy, r, z, aa):
+        dx, dy = r * 0.10, r * 0.14
+        if not self._soft_shadows:
+            self._fill(screen, ROCK_SHADOW, [(x + dx, y + dy) for x, y in pts], aa)
+            return
+        rings = []
+        for pad_m, k in SOFT_SHADOW_RINGS:
+            scale = max(0.0, 1.0 + pad_m * PX_PER_M * z / r)          # раздуваем от центра камня
+            rings.append((k, [shrink_polygon(pts, cx, cy, scale, dx, dy)]))
+        draw_soft_shadow(screen, self._shadow_layer, rings, ROCK_SHADOW, ROCK_SHADOW_ALPHA)

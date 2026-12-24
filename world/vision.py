@@ -1,5 +1,5 @@
 """world/vision.py — геометрия обзора: какие преграды закрывают взгляд, видна ли цель и какую область
-видит наблюдатель. Без pygame. Преградами считаются камни и живые стены (так же, как для снарядов)."""
+видит наблюдатель."""
 import math
 from bisect import bisect_right
 
@@ -10,16 +10,9 @@ MAX_FAN_RAYS = 480        # потолок с лучами на вершины �
 VERTEX_EPS = 0.0004       # рад: луч чуть левее и чуть правее вершины
 REVEAL_PX = 60.0
 
-def blockers_near(terrain, walls, x, y, radius):
-    """Преграды в круге (x, y, radius): [(объект, x, y, радиус описанной окружности), ...]."""
-    out = []
-    for p in terrain.patches_near(x, y, radius):
-        if p.kind.blocks_shells:
-            out.append((p, p.x, p.y, p.r_max))
-    for w in walls.near_walls(x, y, radius):
-        if w.alive:
-            out.append((w, w.x, w.y, w.radius_px))
-    return out
+def blockers_near(walls, x, y, radius):
+    """Преграды взгляду в круге (x, y, radius): только живые стены."""
+    return [(w, w.x, w.y, w.radius_px) for w in walls.near_walls(x, y, radius) if w.alive]
 
 def _first(blockers, x0, y0, x1, y1):
     """(доля пути 0..1 до первой преграды, сама преграда). (1.0, None): путь свободен."""
@@ -56,9 +49,8 @@ def can_see(blockers, vx, vy, radius, target):
     return any(ray_clear(blockers, vx, vy, px, py) for px, py in obb_corners(obb))
 
 def blocker_points(obj):
-    """Контур преграды (мировые px): у камня его вершины, у стены четыре угла."""
-    pts = getattr(obj, "pts", None)
-    return pts if pts is not None else obb_corners(obj.obb())
+    """Контур преграды-стены (мировые px): четыре угла."""
+    return obb_corners(obj.obb())
 
 class ViewFan:
     """Веер обзора: лучи по возрастанию угла и дальность каждого."""
