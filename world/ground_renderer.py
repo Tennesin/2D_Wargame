@@ -4,7 +4,7 @@ import time
 import pygame
 import itertools
 
-from engine import LRUCache, WORLD
+from engine import LRUCache, WORLD, QUALITY
 from .generator import CHUNK_SIZE, GRASS_PALETTE
 from .bounds_render import FADE_PX
 
@@ -22,6 +22,7 @@ SPECTATE_SCALE = 1.0        # окно вокруг каждого союзни�
 SPECTATE_PREFETCH_MS = 12.0 # бюджет мс за кадр на достройку, пока игрок наблюдает
 FALLBACK_COLOR = (102, 148, 74)   # средняя трава: показывается на месте чанка, который не успели построить
 FLAT_SPAN_PX = 40.0         # чанк мельче этого на экране: земля одной заливкой (дальний зум редактора)
+SMOOTH_MS = 6.0             # сколько мс за кадр можно тратить на сглаживание плиток («Визуал»)
 
 class GroundRenderer:
     def __init__(self, world_generator, wide=False):
@@ -33,6 +34,7 @@ class GroundRenderer:
         self._wide_done = False           # все чанки этого окна уже в кэше
         self.anchors = []                 # [(x, y, масштаб окна)]
         self.wide_budget_ms = WIDE_PREFETCH_MS
+        self._smooth = QUALITY.ground_smooth
 
     def set_zoom(self):
         """Зум сменился: масштабированные чанки устарели, базовые остаются."""
@@ -81,10 +83,13 @@ class GroundRenderer:
             if built < len(missing):
                 screen.fill(FALLBACK_COLOR)               # недостроенные места пока залиты средним цветом
 
-        for (cx, cy), base in bases.items():
-            if base is None:
+        zooming = camera.is_zooming
+        smooth_until = time.perf_counter() + SMOOTH_MS / 1000.0
+        for (cx, cy), chunk in bases.items():
+            if chunk is None:
                 continue
-            tile = self._get_scaled_chunk(cx, cy, base, size)
+            smooth_now = not zooming and time.perf_counter() < smooth_until
+            tile = self._get_scaled_chunk(cx, cy, chunk, size, smooth_now)
             screen.blit(tile, (round(cx * span) - left, round(cy * span) - top))
 
         if self.wide:
@@ -241,28 +246,43 @@ class GroundRenderer:
             out += part
         return out
 
-    def _get_scaled_chunk(self, cx, cy, base, size):
+    def _get_scaled_chunk(self, cx, cy, chunk, size, smooth_now):
+        """Плитка чанка под текущий зум."""
+        base, nodes = chunk
         key = (cx, cy)
-        tile = self._scaled_cache.get(key)
-        if tile is None:
-            tile = pygame.transform.scale(base, (size, size))   # текстура уже гладкая: быстрого масштабирования хватает
-            self._scaled_cache.put(key, tile)
+        entry = self._scaled_cache.get(key)
+        if entry is not None and (entry[1] or not smooth_now):
+            return entry[0]
+        if nodes is not None and smooth_now:
+            tile, final = pygame.transform.smoothscale(nodes, (size, size)), True
+        else:                                   # быстрый вариант; в «Визуале» потом заменим гладким
+            tile, final = pygame.transform.scale(base, (size, size)), nodes is None
+        self._scaled_cache.put(key, (tile, final))
         return tile
 
     def _get_chunk(self, cx, cy):
         return self._chunk_cache.get_or_build((cx, cy), lambda: self._build_chunk(cx, cy))
 
     def _build_chunk(self, cx, cy):
-        """Сетка цветов (с запасом в один узел по краям) -> smoothscale -> вырезаем центр.
-        Узлы соседних чанков лежат в одних и тех же точках мира, поэтому стыки незаметны."""
+        """(базовая текстура TEX x TEX, узлы цвета или None)."""
         step = CHUNK_SIZE / SAMPLES
+        if self._smooth:
+            grid = self.world.grass_grid(cx * CHUNK_SIZE, cy * CHUNK_SIZE, step, SAMPLES + 1)
+            nodes = self._paint_grid(grid).convert()
+            return pygame.transform.smoothscale(nodes, (TEX, TEX)), nodes
         count = SAMPLES + 2
         grid = self.world.grass_grid(cx * CHUNK_SIZE - step / 2.0, cy * CHUNK_SIZE - step / 2.0,
                                      step, count)
-        small = pygame.Surface((count, count), 0, 32)
+        big = pygame.transform.smoothscale(self._paint_grid(grid), (count * UP, count * UP))
+        return big.subsurface((UP, UP, TEX, TEX)).copy().convert(), None
+
+    @staticmethod
+    def _paint_grid(grid):
+        """Сетка густоты травы -> картинка: один пиксель на узел."""
+        count = len(grid)
+        surf = pygame.Surface((count, count), 0, 32)
         last = len(GRASS_PALETTE) - 1
         for j, row in enumerate(grid):
             for i, g in enumerate(row):
-                small.set_at((i, j), GRASS_PALETTE[int(g * last + 0.5)])
-        big = pygame.transform.smoothscale(small, (count * UP, count * UP))
-        return big.subsurface((UP, UP, TEX, TEX)).copy().convert()
+                surf.set_at((i, j), GRASS_PALETTE[int(g * last + 0.5)])
+        return surf

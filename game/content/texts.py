@@ -19,6 +19,10 @@ SETTINGS_TECH = "Технические"
 SETTINGS_GAME = "Игра"
 SETTINGS_FPS_LIMIT = "Лимит FPS"
 SETTINGS_SHOW_FPS = "Показывать FPS в бою"
+SETTINGS_GRAPHICS = "Качество графики"
+SETTINGS_GRAPHICS_HINT = ("«Визуал» сглаживает туман, воду, землю, камни и тени, но сильнее нагружает "
+                          "процессор. Применяется при выходе из настроек.")
+GRAPHICS_RU = {"performance": "Производительность", "visual": "Визуал"}
 SETTINGS_ROCK_HURTS = "Урон танку от тарана камня"
 SETTINGS_ROCK_HURTS_HINT = "Удар о сдвигаемый камень наносит урон самой технике. Относится и к ботам."
 SETTINGS_FRIENDLY_FIRE = "Урон по союзникам"

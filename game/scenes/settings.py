@@ -2,17 +2,18 @@
 Как и меню, сцена сама читает события (у неё нет InputHandler)."""
 import pygame
 
-from engine import get_text
+from engine import get_text, QUALITY_KEYS
 from ui import Button, Checkbox, SectionHeader, InfoText, ChoiceRow, make_param_row, draw_plate
 from .base import Scene
 from ..content import texts
 from ..state.settings import FPS_CHOICES, ROUND_TIME, TEAM_TIME
 
-AFTER_GAP = 12
 TITLE_COLOR = (230, 230, 230)
 TITLE_SIZE = 40
 
 COL_W = 440
+COL_GAP = 40
+PLATE_PAD = 28
 ROW_H = 44
 ROW_GAP = 8
 SECTION_GAP = 16
@@ -21,6 +22,7 @@ AFTER_GAP = 24
 BTN_W, BTN_H = 212, 52
 BTN_GAP = 16
 BUTTON_FONT = 24
+TWO_COLS_W = 2 * COL_W + COL_GAP
 
 class SettingsScene(Scene):
     def __init__(self, settings, on_back, on_quit):
@@ -32,6 +34,10 @@ class SettingsScene(Scene):
         self.tech_header = SectionHeader(texts.SETTINGS_TECH)
         self.fps_row = ChoiceRow("fps", texts.SETTINGS_FPS_LIMIT,
                                  [(n, str(n)) for n in FPS_CHOICES], settings.fps_limit)
+        self.graphics_row = ChoiceRow("graphics", texts.SETTINGS_GRAPHICS,
+                                      [(k, texts.GRAPHICS_RU[k]) for k in QUALITY_KEYS],
+                                      settings.graphics)
+        self.graphics_hint = InfoText(texts.SETTINGS_GRAPHICS_HINT)
         self.show_fps_box = Checkbox((0, 0, COL_W, ROW_H), texts.SETTINGS_SHOW_FPS,
                                      checked=settings.show_fps)
 
@@ -61,6 +67,7 @@ class SettingsScene(Scene):
         self._drag = None
         self._size = None
         self._title_pos = (0, 0)
+        self._plate = pygame.Rect(0, 0, 0, 0)
         self._layout(pygame.display.get_surface().get_size())
 
     # ---------- раскладка ----------
@@ -69,45 +76,53 @@ class SettingsScene(Scene):
         box.rect.topleft = (x, y)
         return y + ROW_H + ROW_GAP
 
-    def _place(self, x, top):
-        """Раскладывает всю колонку от высоты top. Возвращает её высоту."""
-        y = top
-        self._title_pos = (x + COL_W // 2, y + TITLE_BLOCK_H // 2)
-        y += TITLE_BLOCK_H
-
-        for item in (self.tech_header, self.fps_row):
+    def _place_tech(self, x, y):
+        """Технические настройки от высоты y. Возвращает нижнюю границу."""
+        for item in (self.tech_header, self.fps_row, self.graphics_row, self.graphics_hint):
             item.layout(x, y, COL_W)
             y += item.height
-        y = self._place_box(self.show_fps_box, x, y)
-        y += SECTION_GAP
+        return self._place_box(self.show_fps_box, x, y)
 
+    def _place_game(self, x, y):
+        """Игровые настройки от высоты y. Возвращает нижнюю границу."""
         for item in (self.game_header, self.round_row, self.team_time_row):
             item.layout(x, y, COL_W)
             y += item.height
-        y = self._place_box(self.rock_box, x, y)
-        self.rock_hint.layout(x, y - ROW_GAP, COL_W)
-        y += self.rock_hint.height
-        y = self._place_box(self.ff_box, x, y)
-        self.ff_hint.layout(x, y - ROW_GAP, COL_W)
-        y += self.ff_hint.height
-        y = self._place_box(self.fog_box, x, y)
-        self.fog_hint.layout(x, y - ROW_GAP, COL_W)
-        y += self.fog_hint.height
+        for box, hint in ((self.rock_box, self.rock_hint),
+                          (self.ff_box, self.ff_hint),
+                          (self.fog_box, self.fog_hint)):
+            y = self._place_box(box, x, y)
+            hint.layout(x, y - ROW_GAP, COL_W)
+            y += hint.height
+        return y
 
-        y += AFTER_GAP
-        self.back_button.rect.topleft = (x, y)
-        self.save_button.rect.topleft = (x + BTN_W + BTN_GAP, y)
+    def _place(self, x, top, two_cols):
+        """Раскладывает всё от высоты top. Возвращает общую высоту."""
+        width = TWO_COLS_W if two_cols else COL_W
+        self._title_pos = (x + width // 2, top + TITLE_BLOCK_H // 2)
+        y = top + TITLE_BLOCK_H
+        if two_cols:
+            bottom = max(self._place_tech(x, y), self._place_game(x + COL_W + COL_GAP, y))
+        else:
+            bottom = self._place_game(x, self._place_tech(x, y) + SECTION_GAP)
+
+        y = bottom + AFTER_GAP
+        bx = x + (width - (2 * BTN_W + BTN_GAP)) // 2
+        self.back_button.rect.topleft = (bx, y)
+        self.save_button.rect.topleft = (bx + BTN_W + BTN_GAP, y)
         return y + BTN_H - top
 
     def _layout(self, size):
-        """Центрированная колонка. Первый проход считает высоту, второй ставит по центру окна."""
+        """Две колонки, если влезают по ширине. Первый проход считает высоту, второй центрирует."""
         self._size = size
         w, h = size
-        x = (w - COL_W) // 2
-        total = self._place(x, 0)
+        two_cols = w >= TWO_COLS_W + 2 * PLATE_PAD
+        width = TWO_COLS_W if two_cols else COL_W
+        x = (w - width) // 2
+        total = self._place(x, 0, two_cols)
         top = max(20, (h - total) // 2)
-        self._place(x, top)
-        self._plate = pygame.Rect(x - 28, top - 12, COL_W + 56, total + 24)
+        self._place(x, top, two_cols)
+        self._plate = pygame.Rect(x - PLATE_PAD, top - 12, width + 2 * PLATE_PAD, total + 24)
 
     # ---------- логика ----------
     def _drag_to(self, mouse_x):
@@ -118,6 +133,26 @@ class SettingsScene(Scene):
             self.settings.round_time_s = row.value
         else:
             self.settings.team_time_min = row.value
+
+    def _click(self, pos):
+        """Клик по элементам настроек (кроме кнопок «Назад» и «Сохранить»)."""
+        for row, attr in ((self.fps_row, "fps_limit"), (self.graphics_row, "graphics")):
+            choice = row.hit(pos)
+            if choice is not None:
+                row.value = choice
+                setattr(self.settings, attr, choice)
+                return
+        for row in (self.round_row, self.team_time_row):
+            if row.hit_rect().collidepoint(pos):
+                self._drag = row
+                self._drag_to(pos[0])
+                return
+        for box, attr in self.toggles:
+            if box.collidepoint(pos):
+                value = not getattr(self.settings, attr)
+                setattr(self.settings, attr, value)
+                box.checked = value
+                return
 
     def update(self, dt):
         size = pygame.display.get_surface().get_size()
@@ -138,23 +173,7 @@ class SettingsScene(Scene):
                 if self.save_button.collidepoint(event.pos):
                     self.settings.save()
                     continue
-                choice = self.fps_row.hit(event.pos)
-                if choice is not None:
-                    self.fps_row.value = choice
-                    self.settings.fps_limit = choice
-                elif self.round_row.hit_rect().collidepoint(event.pos):
-                    self._drag = self.round_row
-                    self._drag_to(event.pos[0])
-                elif self.team_time_row.hit_rect().collidepoint(event.pos):
-                    self._drag = self.team_time_row
-                    self._drag_to(event.pos[0])
-                else:
-                    for box, attr in self.toggles:
-                        if box.collidepoint(event.pos):
-                            value = not getattr(self.settings, attr)
-                            setattr(self.settings, attr, value)
-                            box.checked = value
-                            break
+                self._click(event.pos)
             elif event.type == pygame.MOUSEMOTION:
                 self._drag_to(event.pos[0])
             elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
@@ -167,17 +186,10 @@ class SettingsScene(Scene):
         screen.blit(title, title.get_rect(center=self._title_pos))
 
         mouse = pygame.mouse.get_pos()
-        self.tech_header.draw(screen, mouse)
-        self.fps_row.draw(screen, mouse)
-        self.show_fps_box.draw(screen, mouse)
-        self.game_header.draw(screen, mouse)
-        self.round_row.draw(screen, mouse)
-        self.team_time_row.draw(screen, mouse)
-        self.rock_box.draw(screen, mouse)
-        self.rock_hint.draw(screen, mouse)
-        self.ff_box.draw(screen, mouse)
-        self.ff_hint.draw(screen, mouse)
-        self.fog_box.draw(screen, mouse)
-        self.fog_hint.draw(screen, mouse)
+        for item in (self.tech_header, self.fps_row, self.graphics_row, self.graphics_hint,
+                     self.show_fps_box, self.game_header, self.round_row, self.team_time_row,
+                     self.rock_box, self.rock_hint, self.ff_box, self.ff_hint,
+                     self.fog_box, self.fog_hint):
+            item.draw(screen, mouse)
         self.back_button.draw(screen, mouse, font_size=BUTTON_FONT)
         self.save_button.draw(screen, mouse, font_size=BUTTON_FONT)
