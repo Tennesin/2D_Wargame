@@ -52,7 +52,7 @@ class WallRenderer:
         return pygame.Rect(x0, y0, math.ceil(max(xs)) - x0 + 1, math.ceil(max(ys)) - y0 + 1)
 
     # ---------- все стены ----------
-    def draw_all(self, screen, camera, walls):
+    def draw_all(self, screen, camera, walls, lit=None):
         view = screen.get_rect()
         ppm = PX_PER_M * camera.zoom
         z = camera.zoom
@@ -69,12 +69,25 @@ class WallRenderer:
             if self._bounds(quad).inflate(60, 60).colliderect(view):
                 visible.append((wall, quad))
 
-        self._draw_shadows(screen, camera, visible, ppm)
+        self._draw_shadows(screen, camera, self._casters(visible, lit), ppm)
         for wall, quad in visible:
             self._draw_body(screen, camera, wall, quad, ppm)
             self._draw_cracks(screen, camera, wall)
             if wall is walls.selected:
                 self._draw_selection(screen, camera, wall)
+
+    @staticmethod
+    def _casters(visible, lit):
+        """Стены, которые сейчас видны и потому отбрасывают тень."""
+        if lit is None:
+            return visible
+        out = []
+        for wall, quad in visible:
+            hw, hl = wall.half_w_px, wall.half_l_px
+            probes = [wall.to_world(u, v) for u in (-hw, 0.0, hw) for v in (-hl, 0.0, hl)]
+            if lit(probes):
+                out.append((wall, quad))
+        return out
 
     def _draw_shadows(self, screen, camera, visible, ppm):
         """Все тени за один проход: общий слой, один blit."""

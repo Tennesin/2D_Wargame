@@ -19,10 +19,7 @@ ZOOM_SNAP = 0.002                      # ближе к цели, чем это (
 # ==========================================
 
 class Camera:
-    """Камера: центр в мировых координатах + зум. Мир: 100 px = 1 м; на экране 1 м = 100 * zoom px.
-    Меняй положение только через center_on / move_by / resize и методы зума: они обновляют кэш.
-    Партия двигает зум через zoom_wheel / zoom_hold / update_zoom (плавно),
-    а превью конструктора и иконки через zoom_by (мгновенные ступени)."""
+    """Камера: центр в мировых координатах + зум."""
 
     def __init__(self, view_w=800, view_h=600):
         self.x = 0.0
@@ -118,3 +115,9 @@ class Camera:
     def screen_to_world(self, sx, sy):
         z = self._z
         return (sx + self._left) / z, (sy + self._top) / z
+
+    def world_rect(self, margin_px=0.0):
+        """Видимая область мира с запасом: (x0, y0, x1, y1)."""
+        x0, y0 = self.screen_to_world(0, 0)
+        x1, y1 = self.screen_to_world(self.view_w, self.view_h)
+        return x0 - margin_px, y0 - margin_px, x1 + margin_px, y1 + margin_px

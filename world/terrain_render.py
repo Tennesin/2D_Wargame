@@ -293,7 +293,7 @@ class TerrainRenderer:
     # ==========================================
     # КАДР
     # ==========================================
-    def draw(self, screen, camera, terrain):
+    def draw(self, screen, camera, terrain, lit=None):
         self._draw_water(screen, camera, terrain.grid)
 
         w, h = screen.get_size()
@@ -306,9 +306,13 @@ class TerrainRenderer:
             r = p.r_max * z
             if r < MIN_SCREEN_R:
                 continue
-            pts = [camera.world_to_screen(x, y) for x, y in p.pts]
             cx, cy = camera.world_to_screen(p.x, p.y)
-            self._draw_rock(screen, pts, cx, cy, r, z)
+            reach = r * 1.25 + 16
+            if cx + reach < 0 or cx - reach > w or cy + reach < 0 or cy - reach > h:
+                continue
+            pts = [camera.world_to_screen(x, y) for x, y in p.pts]
+            shadow = r >= 4 and (lit is None or lit([(p.x, p.y), *p.pts[::2]]))
+            self._draw_rock(screen, pts, cx, cy, r, z, shadow)
 
     @staticmethod
     def _fill(screen, color, pts, aa):
@@ -316,9 +320,9 @@ class TerrainRenderer:
         if aa:
             pygame.draw.aalines(screen, color, True, pts)
 
-    def _draw_rock(self, screen, pts, cx, cy, r, z):
+    def _draw_rock(self, screen, pts, cx, cy, r, z, shadow):
         aa = QUALITY.rock_aa
-        if r >= 4:                                                    # тень (падает вправо-вниз)
+        if shadow:                                                    # тень
             self._draw_rock_shadow(screen, pts, cx, cy, r, z, aa)
         self._fill(screen, ROCK_SIDE, pts, aa)                        # боковая грань
 

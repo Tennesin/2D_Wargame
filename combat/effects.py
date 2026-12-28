@@ -5,7 +5,7 @@ import random
 from dataclasses import dataclass
 import pygame
 
-from engine import heading_vector, AlphaLayer
+from engine import heading_vector, AlphaLayer, ACTIVE_MARGIN_PX
 from .artillery_shell import ArtilleryShell, BLAST_FIRE_K
 from .effect_parts import MuzzleFlash, SmokeStreak, Explosion, Scorch, Spark, DustPuff
 from .projectile import Shell
@@ -169,10 +169,14 @@ class EffectsSystem:
 
     def draw(self, screen, camera, visible=None):
         """Всё, что летит и горит (рисуется ПОСЛЕ танка)."""
+        x0, y0, x1, y1 = camera.world_rect(ACTIVE_MARGIN_PX)
+
         def ok(x, y, owner=None):
+            if not (x0 <= x <= x1 and y0 <= y <= y1):
+                return False
             return visible is None or visible(x, y, owner)
 
-        self._draw_smoke(screen, camera, visible)
+        self._draw_smoke(screen, camera, ok)
         for shell in self.shells:
             if ok(shell.x, shell.y, shell.owner):
                 shell.draw(screen, camera)

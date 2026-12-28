@@ -121,13 +121,13 @@ class VisionBoard:
         self.fans = [e[0] for e in live.values()]
         self._fan_obs = [(e[0], e[4]) for e in live.values()]
 
-    def live_fans(self, glide=False):
+    def live_fans(self, glide=False, zone=None):
         """Веера для РИСОВАНИЯ: [(веер, dx, dy)]."""
         if not glide:
             return [(fan, 0.0, 0.0) for fan, _ in self._fan_obs]
-        return self._render_fans()
+        return self._render_fans(zone)
 
-    def _render_fans(self):
+    def _render_fans(self, zone=None):
         sig = len(self.walls.items)
         cache = self._draw_cache
         jobs, fresh = [], {}
@@ -139,10 +139,16 @@ class VisionBoard:
             if e is None:
                 jobs.append((math.inf, obs, ox, oy, None))
                 continue
+            step = RENDER_MOVE_PX
+            if zone is not None:
+                x0, y0, x1, y1 = zone
+                r = obs.vision_px
+                if ox + r < x0 or ox - r > x1 or oy + r < y0 or oy - r > y1:
+                    step = FAN_MOVE_PX      # обзор вне зоны: хватает точности памяти разведанного
             moved = (ox - e[1]) ** 2 + (oy - e[2]) ** 2
             if e[3] != sig:
                 jobs.append((1e12 + moved, obs, ox, oy, e))
-            elif moved > RENDER_MOVE_PX ** 2:
+            elif moved > step ** 2:
                 jobs.append((moved, obs, ox, oy, e))
             else:
                 fresh[id(obs)] = e

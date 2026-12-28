@@ -51,6 +51,12 @@ class VisionController:
             return True
         return self.board.sees_point(x, y)
 
+    def area_visible(self, points):
+        """Видна ли сейчас хоть одна из точек (для теней неподвижных объектов)."""
+        if not self.fog_on:
+            return True
+        return any(self.board.sees_point(x, y) for x, y in points)
+
     def explored_at(self, x, y):
         return (not self.fog_on) or self.explored.is_explored(x, y)
 

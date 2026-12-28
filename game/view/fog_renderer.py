@@ -2,7 +2,7 @@
 import math
 import pygame
 
-from engine import QUALITY
+from engine import QUALITY, ACTIVE_MARGIN_PX
 from world.explored import LIGHT_EXPLORED
 from world.vision import blocker_points
 
@@ -41,7 +41,8 @@ class FogRenderer:
         small.fill(LIGHT_EXPLORED)                   # за краем мира: как разведанное
         self._paste_explored(small, vision.explored, z, ox, oy, (x0, y0, x1, y1))
         partial = QUALITY.fog_partial_rocks
-        for fan, dx, dy in vision.board.live_fans(glide):
+        zone = camera.world_rect(ACTIVE_MARGIN_PX)
+        for fan, dx, dy in vision.board.live_fans(glide, zone):
             r = fan.radius
             cx, cy = fan.x + dx, fan.y + dy
             if cx + r < x0 or cx - r > x1 or cy + r < y0 or cy - r > y1:

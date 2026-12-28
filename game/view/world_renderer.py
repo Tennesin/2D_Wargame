@@ -26,12 +26,13 @@ class Renderer:
         """vision: VisionController. None (редактор, фон меню): рисуется всё."""
         point = None if vision is None else vision.point_visible
         self._sync_zoom(camera)
+        lit = None if vision is None else vision.area_visible
         self.ground_renderer.draw(screen, camera)
-        self.terrain_renderer.draw(screen, camera, self.terrain)
+        self.terrain_renderer.draw(screen, camera, self.terrain, lit)
         self.effects.draw_ground(screen, camera, point)
         if ground_layer is not None:
             ground_layer(screen, camera)
-        self.wall_renderer.draw_all(screen, camera, self.walls)
+        self.wall_renderer.draw_all(screen, camera, self.walls, lit)
         for vehicle in self.fleet.vehicles:
             if not vehicle.alive or not self._on_screen(screen, camera, vehicle):
                 continue
