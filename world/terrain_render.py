@@ -38,12 +38,15 @@ PAD = 4                      # клетки соседей по краю бло�
 DETAIL_PX_M = (12.0, 20.0)   # выше этих «экранных px на метр» берётся следующая ступень детализации
 FILL_LEVEL = 128             # порог заливки (0..255 после растяжения маски)
 EDGE_LEVEL = 84              # порог кромки
-EDGE_LEVEL_ROUND = 60        # то же при скруглении (переход там вдвое уже)
+EDGE_LEVEL_ROUND = 112       # после размытия переход шире, поэтому порог ближе к заливке
+SMOOTH_IN = 150              # центр своей клетки не опускается ниже (выше FILL_LEVEL)
+SMOOTH_OUT = 105             # центр чужой клетки не поднимается выше (ниже EDGE_LEVEL_ROUND)
 BUILD_MS = 8.0               # сколько мс за кадр можно тратить на сборку блоков
 BLOCK_CACHE = 500            # блоки базовой ступени
 DETAIL_CACHE = 96            # подробные блоки (до 0.6 МБ каждый)
 WATER_PRELOAD_MAX = 600      # сколько текстур воды предзагружать впрок за пределами экрана
-PALETTE = [(0, 0, 0), (255, 255, 255)]
+GRAY = [(i, i, i) for i in range(256)]
+_TO_255 = bytes.maketrans(b"\x01", b"\xff")
 
 def _table(test):
     """Таблица для bytes.translate: уровень клетки -> 1, если клетка входит в слой."""
@@ -89,17 +92,35 @@ def _mud_core(window, n):
             out[j * n:(j + 1) * n] = format(row, f"0{n}b").encode().translate(_FROM_ASCII)
     return bytes(out)
 
+def _blur_line(line):
+    """Размытие строки с весами 1-4-6-4-1 (сумма 16), края повторяются."""
+    p = [line[0], line[0], *line, line[-1], line[-1]]
+    return [a + 4 * b + 6 * c + 4 * d + e
+            for a, b, c, d, e in zip(p, p[1:], p[2:], p[3:], p[4:])]
+
+def _smooth_mask(bits, n):
+    """Маска клеток 0/1 -> плавные значения 0..255 того же размера."""
+    rows = [_blur_line(bits[j * n:(j + 1) * n]) for j in range(n)]    # по горизонтали
+    out = bytearray(n * n)
+    for i, column in enumerate(zip(*rows)):                           # по вертикали
+        out[i::n] = bytes(v * 255 // 256 for v in _blur_line(column))
+    for idx, inside in enumerate(bits):
+        if inside:
+            if out[idx] < SMOOTH_IN:
+                out[idx] = SMOOTH_IN
+        elif out[idx] > SMOOTH_OUT:
+            out[idx] = SMOOTH_OUT
+    return bytes(out)
+
 def _upscale(bits, n, k, rounded):
     """Маска клеток -> растянутая картинка (k px на клетку) и сдвиг, при котором
     центры клеток встают точно на свои места."""
-    small = pygame.image.frombuffer(bits, (n, n), "P")
-    small.set_palette(PALETTE)
-    src, s = small.convert(), 1
-    if rounded:
-        src, s = pygame.transform.scale2x(src), 2             # срезает «лесенку», одиночные клетки целы
-    side = round((n * s - 1) * k / s)
-    big = pygame.transform.smoothscale(src, (side, side))
-    return big, round(k / (2 * s)) - PAD * k
+    values = _smooth_mask(bits, n) if rounded else bits.translate(_TO_255)
+    small = pygame.image.frombuffer(values, (n, n), "P")
+    small.set_palette(GRAY)
+    side = (n - 1) * k
+    big = pygame.transform.smoothscale(small.convert(), (side, side))
+    return big, round(k / 2) - PAD * k
 
 class TerrainRenderer:
     def __init__(self, wide=False):
