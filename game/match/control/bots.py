@@ -39,6 +39,7 @@ class BotController:
         for team, board in self.boards.items():
             intel = self.intel[team]
             intel.tick(dt)
+            intel.watch_artillery(self.game_ctx.effects.artillery_shells)
             if blind:
                 vboard = self.vision.boards[team]
                 points = vboard.known_points(self.fleet)

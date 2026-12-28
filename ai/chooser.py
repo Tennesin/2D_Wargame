@@ -39,8 +39,8 @@ class ChooserMixin:
             bearing_deg(enemy.x, enemy.y, me.x, me.y), enemy.hull_angle))
 
     def _in_position(self, seen_from):
-        """Я уже там, где хочет быть мой архетип?"""
-        return abs(seen_from - self.arch.aspect_deg) <= self.arch.aspect_tol_deg
+        """Я там, где хочет быть мой архетип, или в ещё более выгодном месте?"""
+        return seen_from >= self.arch.aspect_deg - self.arch.aspect_tol_deg
 
     def _matchup(self, me, enemy):
         """Матчап зависит от HP, поэтому пересчитываем при смене «ведра» 10% у любого из танков."""

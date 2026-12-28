@@ -51,7 +51,9 @@ class CameraController:
         self.camera.center_on(hx + ox + sx / z, hy + oy + sy / z)
 
     def follow_spectate(self, tank):
-        """Режим наблюдателя: камера ровно на корпусе чужой техники."""
+        """Режим наблюдателя: камера на корпусе чужой техники (если не включена свободная)."""
+        if self.free_camera:
+            return
         hx, hy = tank.hull_obb()[:2]
         self.camera.center_on(hx, hy)
 

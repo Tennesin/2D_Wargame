@@ -65,6 +65,7 @@ class BotBrain(TeamworkMixin, ManeuverMixin, ChooserMixin, GunnerMixin):
         self._retreat_why = ""
         self._retreat_t = 0.0
         self._retreat_pt = None
+        self._fire_foe = None
         self._crossfire_until = 0.0
         self._stage_t = 0.0
         self._orbit_block_until = 0.0
@@ -127,11 +128,16 @@ class BotBrain(TeamworkMixin, ManeuverMixin, ChooserMixin, GunnerMixin):
         if self._think_in <= 0.0:
             self._think_in += 1.0 / self.skill.think_hz
             self._decide(me, enemy, ctx)
-            self._pick_ammo(me, enemy)
+            self._update_retreat_fire(me, ctx)
+            foe = self._fire_target(enemy)
+            if foe is not enemy:
+                self._banned = self._splash_banned(me, foe, ctx)
+            self._pick_ammo(me, foe)
 
+        foe = self._fire_target(enemy)
         aim = (self.breach.point if self.intent is Intent.BREACH
-               else lead_point(me, enemy, self.skill.lead_k))
-        return self._execute(dt, me, enemy, ctx, aim, True)
+               else lead_point(me, foe, self.skill.lead_k))
+        return self._execute(dt, me, foe, ctx, aim, True)
 
     def _execute(self, dt, me, enemy, ctx, aim, fire):
         """Курс и газ -> руль, объезд, анти-застревание, огонь. enemy может быть None (поиск)."""
@@ -142,7 +148,7 @@ class BotBrain(TeamworkMixin, ManeuverMixin, ChooserMixin, GunnerMixin):
                 heading = me.hull_angle + off
 
         # при обходе цель тоже препятствие, в остальных случаях к ней подъезжаем
-        ignore = None if (enemy is None or self.intent is Intent.FLANK) else enemy
+        ignore = None if (enemy is None or self.intent in (Intent.FLANK, Intent.RETREAT)) else enemy
         heading, go = self.avoid.adjust(dt, me, heading, self._go, ctx, ignore)
         if go * self._go > 0.0:
             go = approach_limit(me, heading, go, ctx, enemy, self._keep_px)

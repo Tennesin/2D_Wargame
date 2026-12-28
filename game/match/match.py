@@ -108,10 +108,19 @@ class Match:
             self.loot.update(dt)
 
     def _handle_dead_input(self):
-        """Игрок мёртв: мир ввод не получает (Esc обрабатывает PlayScene)."""
+        """Игрок мёртв."""
         if not self._death_handled:
             self._death_handled = True
             self.input.detach_ui()                  # бросить ползунок, стрельбу, вращение
             self.modes.set_combat(False)
             self.camera_ctrl.set_free(False)
-        self.input.pop_world_clicks()               # накопившиеся клики выбрасываем
+
+        if self.spectator.active or self.camera_ctrl.free_camera:
+            self.camera_ctrl.handle_hotkeys()       # L: свободная камера
+
+        clicks = self.input.pop_world_clicks()      # очередь разбираем всегда, чтобы не копилась
+        if self.camera_ctrl.free_camera:
+            for button, pos in clicks:
+                if button == 3:
+                    self.camera_ctrl.begin_pan(pos)
+            self.camera_ctrl.update_pan()

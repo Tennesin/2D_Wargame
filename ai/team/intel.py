@@ -1,7 +1,8 @@
 """ai/team/intel.py — куда команде ехать искать противника, пока его никто не видит."""
 import math
 
-from engine import PX_PER_M, WORLD, TAU, clamp
+from engine import PX_PER_M, WORLD, TAU, clamp, VehicleKind
+from .roles import Role
 
 # --- слух ---
 HEAR_M = 120.0                # дальше этого шум не слышен (0: слуха нет)
@@ -28,6 +29,12 @@ INSIDE_MARGIN_M = 12.0
 TTL_SEEN_S = 10.0
 TTL_ZONE_S = 8.0
 TTL_SWEEP_S = 15.0
+TTL_ARTY_S = 12.0
+# --- засечка артиллерии по траектории ---
+ARTY_MEMORY_S = 45.0          # сколько помним место выстрела
+ARTY_ERR_DEG = 5.0            # ошибка направления, ± градусы
+ARTY_ERR_DIST_K = 0.15        # ошибка дальности, ± доля
+ARTY_MERGE_M = 30.0           # повторный выстрел ближе этого уточняет прежнюю оценку
 
 class Intel:
     def __init__(self, team, board, fleet, terrain, rng, hint=None):
@@ -42,12 +49,15 @@ class Intel:
         self._sound = {}          # id(враг) -> [x, y, ttl]
         self._zone = None         # [x, y, ttl]
         self._targets = {}        # id(бот) -> [x, y, ttl, источник]
+        self._arty = {}           # id(САУ) -> [x, y, ttl]
+        self._seen_shells = set() # снаряды, по которым засечка уже сделана
+        self._arty_stamp = 0      # растёт с каждой новой засечкой
 
     def tick(self, dt):
         for item in self._checked:
             item[2] -= dt
         self._checked = [c for c in self._checked if c[2] > 0.0]
-        for table in (self._sound, self._targets):
+        for table in (self._sound, self._targets, self._arty):
             for key in [k for k, v in table.items() if v[2] - dt <= 0.0]:
                 del table[key]
             for v in table.values():
@@ -56,6 +66,43 @@ class Intel:
             self._zone[2] -= dt
             if self._zone[2] <= 0.0:
                 self._zone = None
+
+    # ---------- артиллерия ----------
+    def watch_artillery(self, shells):
+        """Засекает новые вражеские снаряды и по траектории оценивает, где стоит САУ."""
+        self._seen_shells &= set(shells)                 # упавшие снаряды забываем
+        for shell in shells:
+            if shell in self._seen_shells:
+                continue
+            self._seen_shells.add(shell)
+            owner = shell.owner
+            if owner is None or owner.team is self.team:
+                continue
+            dx, dy = shell.sx - shell.tx, shell.sy - shell.ty      # от точки падения назад к орудию
+            a = math.atan2(dy, dx) + math.radians(self.rng.uniform(-ARTY_ERR_DEG, ARTY_ERR_DEG))
+            d = math.hypot(dx, dy) * self.rng.uniform(1.0 - ARTY_ERR_DIST_K, 1.0 + ARTY_ERR_DIST_K)
+            x, y = shell.tx + math.cos(a) * d, shell.ty + math.sin(a) * d
+            old = self._arty.get(id(owner))
+            if old is not None and math.hypot(x - old[0], y - old[1]) < ARTY_MERGE_M * PX_PER_M:
+                x, y = (x + old[0]) / 2.0, (y + old[1]) / 2.0
+            x, y = self._inside(x, y)
+            self._arty[id(owner)] = [x, y, ARTY_MEMORY_S]
+            self._arty_stamp += 1
+
+    def _hunts_arty(self, bot):
+        """Разведчик ищет арту всегда, остальные только когда у врага не осталось ничего другого."""
+        if bot.brain.arch.role is Role.FLANKER:
+            return True
+        foes = self._foes()
+        return bool(foes) and all(t.kind is VehicleKind.SPG for t in foes)
+
+    def _arty_point(self, tank):
+        """Ближайшая к боту засечка или None."""
+        if not self._arty:
+            return None
+        x, y, _ = min(self._arty.values(),
+                      key=lambda v: (v[0] - tank.x) ** 2 + (v[1] - tank.y) ** 2)
+        return x, y
 
     # ---------- запросы ----------
     def current(self, bot):
@@ -71,10 +118,11 @@ class Intel:
         return self._interest()
 
     def target_for(self, bot, tank, standoff_px=0.0):
-        """Точка, куда боту ехать искать. Приехавший бот помечает место осмотренным и получает новую.
-        standoff_px: на каком расстоянии от точки бот останавливается (у САУ не ноль)."""
+        """Точка, куда боту ехать искать."""
         key = id(bot)
         cur = self._targets.get(key)
+        if cur is not None and cur[4] != self._arty_stamp and self._hunts_arty(bot):
+            cur = None
         if cur is not None:
             arrive = standoff_px + ARRIVE_M * PX_PER_M
             if (cur[0] - tank.x) ** 2 + (cur[1] - tank.y) ** 2 <= arrive * arrive:
@@ -82,12 +130,16 @@ class Intel:
                 cur = None
         if cur is None:
             x, y, why, ttl = self._choose(bot, tank)
-            cur = self._targets[key] = [x, y, ttl, why]
+            cur = self._targets[key] = [x, y, ttl, why, self._arty_stamp]
         return cur[0], cur[1]
 
     # ---------- выбор точки ----------
     def _choose(self, bot, tank):
         p = self.board.search_point((tank.x, tank.y))
+        if self._hunts_arty(bot):
+            p = self._arty_point(tank)
+            if p is not None:
+                return (*self._spread(bot, p), "arty", TTL_ARTY_S)
         if p is not None and not self._is_checked(*p):
             return (*self._spread(bot, p), "seen", TTL_SEEN_S)
         p = self._hear(tank)
@@ -102,6 +154,10 @@ class Intel:
     def _mark_checked(self, x, y, why):
         if why == "heard":                 # шум движется: место осмотренным не считается
             return
+        if why == "arty":                  # приехали на засечку: она отработана
+            r2 = (CHECKED_M * PX_PER_M) ** 2
+            for key in [k for k, v in self._arty.items() if (v[0] - x) ** 2 + (v[1] - y) ** 2 <= r2]:
+                del self._arty[key]
         self._checked.append([x, y, CHECKED_TTL_S])
         self.board.forget_near(x, y, CHECKED_M * PX_PER_M)
 

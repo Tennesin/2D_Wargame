@@ -5,7 +5,7 @@ from engine import PX_PER_M, WORLD, VehicleKind, bearing_deg, shortest_angle_dif
 from .intent import Intent
 from .movement.navigator import Navigator
 from .tactics.cover_planner import COVER_RETRY_S
-from .tactics.gunnery import best_hull_heading
+from .tactics.gunnery import best_hull_heading, shot_fraction_now, NO_DAMAGE
 from .tactics.positioning import has_line
 from .team.roles import Role, BACK_ROLES, role_of
 from .team.threat import reach_px, shield_factor
@@ -33,6 +33,10 @@ REGROUP_DONE_M = 10.0
 ARRIVE_M = 4.0
 REVERSE_MAX_M = 30.0         # ближе этого отходим задом, лбом к врагу
 WORLD_MARGIN_M = 10.0
+# --- огонь на отходе ---
+RETREAT_TURN_W = 0.6         # штраф за доворот башни на 180°
+RETREAT_FINISH_W = 0.3       # бонус за раненого врага
+RETREAT_KEEP_W = 0.2         # бонус текущей цели, чтобы башня не металась
 
 # --- кружение и ожидание ---
 STAGE_M = 38.0               # на этом радиусе фланговый ждёт, пока цель отвлекут
@@ -213,6 +217,45 @@ class TeamworkMixin:
                 and not Navigator.rear_blocked(me, ctx)):
             heading, go = (heading + 180.0) % 360.0, -go  # задним ходом
         self._heading, self._go = heading, go
+
+    # ---------- огонь на отходе ----------
+    @staticmethod
+    def _shot_score(me, foe, ctx):
+        """Насколько выгодно стрелять по foe прямо сейчас. None: стрелять бессмысленно."""
+        if math.hypot(foe.x - me.x, foe.y - me.y) > me.spec.SHELL_RANGE_PX:
+            return None
+        if not has_line(ctx, me, foe):
+            return None
+        frac = shot_fraction_now(me, foe)
+        if frac < NO_DAMAGE:
+            return None
+        off = abs(shortest_angle_diff(bearing_deg(me.x, me.y, foe.x, foe.y), me.turret_angle))
+        return frac - RETREAT_TURN_W * off / 180.0 + RETREAT_FINISH_W * (1.0 - _hp(foe))
+
+    def _update_retreat_fire(self, me, ctx):
+        """Выбирает цель для огня, пока башенная машина отходит."""
+        if self.intent is not Intent.RETREAT or me.spec.TURRET_ARC_DEG < 360.0:
+            self._fire_foe = None
+            return
+        best, best_score = None, None
+        for foe in ctx.fleet.enemies_of(me):
+            score = self._shot_score(me, foe, ctx)
+            if score is None:
+                continue
+            if foe is self._fire_foe:
+                score += RETREAT_KEEP_W
+            if best_score is None or score > best_score:
+                best, best_score = foe, score
+        if best is not self._fire_foe:
+            self._react_left = None              # новая цель: задержка реакции заново
+        self._fire_foe = best
+
+    def _fire_target(self, enemy):
+        """По кому стрелять: на отходе по удобной цели, иначе по основной."""
+        foe = self._fire_foe
+        if self.intent is Intent.RETREAT and foe is not None and foe.alive:
+            return foe
+        return enemy
 
     # ---------- кружение и заход в спину ----------
     def _should_wait(self, me, enemy, ctx, dist):
