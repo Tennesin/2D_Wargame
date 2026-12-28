@@ -2,6 +2,7 @@
 какие веера обзора у живых союзников."""
 import math
 import time
+from typing import NamedTuple, Optional
 
 from engine import PX_PER_M, QUALITY
 from world.vision import blockers_near, can_see, build_fan, blocker_points
@@ -18,6 +19,7 @@ AWARE_M = 10.0                # враг ближе этого известен 
 RENDER_MOVE_PX = 0.10 * PX_PER_M   # наблюдатель сдвинулся больше: веер для рисунка строится заново
 RENDER_FAN_BUDGET_S = 0.005        # сколько секунд за кадр можно тратить на такие пересчёты
 RENDER_REVEAL_PX = 120.0           # на сколько px луч заходит за камень: видимая часть камня
+DEATH_VIEW_S = 3.0                 # сколько секунд держится обзор погибшей машины
 
 class Sighting:
     """Последнее наблюдение врага."""
@@ -25,6 +27,15 @@ class Sighting:
 
     def __init__(self, tank, x, y, vx, vy, hp, time):
         self.tank, self.x, self.y, self.vx, self.vy, self.hp, self.time = tank, x, y, vx, vy, hp, time
+
+class _Echo(NamedTuple):
+    """Посмертный обзор: то, что машина видела в момент гибели."""
+    until: float                   # время доски, когда обзор погаснет
+    x: float
+    y: float
+    r: float
+    blockers: list
+    fan: Optional[object]          # веер для рисунка (только у доски игрока)
 
 class VisionBoard:
     def __init__(self, team, terrain, walls, explored=None, interval=SPOT_INTERVAL_S):
@@ -45,15 +56,40 @@ class VisionBoard:
         self._acc = interval
         self._fan_cache = {}
         self._world_sig = None
+        self.echoes = []
+        self._had_observers = False
 
     @property
     def active(self):
-        """Есть ли у команды хоть один живой наблюдатель."""
-        return bool(self.observers)
+        """Были ли у команды наблюдатели (после гибели всех туман не выключается)."""
+        return self._had_observers
 
     # ---------- кадр ----------
+
+    def _catch_deaths(self):
+        """Превращает обзор только что погибших машин в посмертный."""
+        dead = [t for t in self.observers if not t.alive]
+        if not dead:
+            return
+        self.observers = [t for t in self.observers if t.alive]
+        self._fan_obs = [(fan, obs) for fan, obs in self._fan_obs if obs.alive]
+        self.fans = [fan for fan, _ in self._fan_obs]
+
+        for tank in dead:
+            x, y = tank.hull_obb()[:2]
+            r = tank.vision_px
+            blockers = blockers_near(self.walls, x, y, r + BLOCKER_MARGIN_PX)
+            fan = None
+            if self.explored is not None:
+                fan = build_fan(blockers, x, y, r, reveal_px=RENDER_REVEAL_PX)
+                extra = [] if QUALITY.fog_partial_rocks else [blocker_points(o) for o in fan.seen]
+                self.explored.reveal(fan.points, extra)
+            self.echoes.append(_Echo(self.clock + DEATH_VIEW_S, x, y, r, blockers, fan))
+
     def update(self, dt, fleet):
         self.clock += dt
+        self._catch_deaths()
+        self.echoes = [e for e in self.echoes if e.until > self.clock]
         self._acc += dt
         if self._acc < self.interval:
             return
@@ -61,12 +97,15 @@ class VisionBoard:
         mine = fleet.team_vehicles(self.team)
         foes = [t for t in fleet.vehicles if t.alive and t.team is not self.team]
         self.observers = mine
+        if mine:
+            self._had_observers = True
         views = []
         for obs in mine:
             ox, oy = obs.hull_obb()[:2]
             r = obs.vision_px
             views.append((obs, ox, oy, r, blockers_near(self.walls, ox, oy, r + BLOCKER_MARGIN_PX)))
-        self._spot(foes, views)
+        ghosts = [(None, e.x, e.y, e.r, e.blockers) for e in self.echoes]
+        self._spot(foes, views + ghosts)
         if self.explored is not None:
             self._update_fans(views)
 
@@ -123,9 +162,13 @@ class VisionBoard:
 
     def live_fans(self, glide=False, zone=None):
         """Веера для РИСОВАНИЯ: [(веер, dx, dy)]."""
-        if not glide:
-            return [(fan, 0.0, 0.0) for fan, _ in self._fan_obs]
-        return self._render_fans(zone)
+        self._catch_deaths()
+        if glide:
+            out = self._render_fans(zone)
+        else:
+            out = [(fan, 0.0, 0.0) for fan, _ in self._fan_obs]
+        out += [(e.fan, 0.0, 0.0) for e in self.echoes if e.fan is not None]
+        return out
 
     def _render_fans(self, zone=None):
         sig = len(self.walls.items)
@@ -212,8 +255,10 @@ class VisionBoard:
         return out
 
     def sees_point(self, x, y):
-        """Лежит ли точка в обзоре хоть одного живого союзника (нужны веера)."""
-        return any(fan.contains(x, y) for fan in self.fans)
+        """Лежит ли точка в обзоре живого союзника или в посмертном обзоре."""
+        if any(fan.contains(x, y) for fan in self.fans):
+            return True
+        return any(e.fan is not None and e.fan.contains(x, y) for e in self.echoes)
 
     def visible_enemies(self, fleet):
         return [t for t in fleet.vehicles

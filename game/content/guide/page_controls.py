@@ -1,79 +1,29 @@
-"""game/content/guide/page_controls.py — страница инструкции «Управление»."""
+"""Страница «Управление»."""
 from inputs import Action, AMMO_HOTKEYS
-from ui import SectionHeader, InfoText, KeyRow, make_mouse_icon
-from vehicles.chassis.params import TRACK_REPAIR_S_RANGE
+from ui import SectionHeader, KeyRow, make_mouse_icon
 from ...config import COMBAT_HOLD
-from ...match.control.spectator import DEATH_SCREEN_S
 from .common import k as _k
 
 def build():
-    combat_text = ("Боевой режим, пока клавиша зажата: появляется красная линия прицела и работает огонь."
-                   if COMBAT_HOLD else
-                   "Включить или выключить боевой режим: появляется красная линия прицела и работает огонь.")
+    combat = "Боевой режим (удерживать)." if COMBAT_HOLD else "Включить или выключить боевой режим."
     return [
-        SectionHeader("Движение и прицел"),
+        SectionHeader("Танк"),
         KeyRow([_k(Action.FORWARD), _k(Action.LEFT), _k(Action.BACKWARD), _k(Action.RIGHT)],
-               "Движение корпуса: вперёд, влево, назад, вправо. Стрелки работают так же."),
-        KeyRow([make_mouse_icon()],
-               "Орудие следит за курсором. Если навести курсор на танк, стену или камень, "
-               "появится краткая сводка (в боевом режиме она скрыта)."),
-        KeyRow([_k(Action.LOCK_TURRET)],
-               "Зафиксировать башню в текущем положении или снова отпустить."),
-        InfoText("У ПТ-САУ орудие наводится только в узком секторе: если цель вне него, корпус нужно доворачивать."),
+               "Движение."),
+        KeyRow([make_mouse_icon()], "Прицеливание."),
+        KeyRow([_k(Action.COMBAT)], combat),
+        KeyRow([make_mouse_icon("left")], "Огонь (только в боевом режиме)."),
+        KeyRow([_k(a) for a in AMMO_HOTKEYS], "Выбор снаряда."),
+        KeyRow([_k(Action.REPAIR)], "Починить сбитую гусеницу."),
+        KeyRow([_k(Action.LOCK_TURRET)], "Зафиксировать башню."),
 
-        SectionHeader("Бой"),
-        KeyRow([_k(Action.COMBAT)], combat_text),
-        KeyRow([make_mouse_icon("left")],
-               "Выстрел. Работает только в боевом режиме; удерживайте кнопку для стрельбы по готовности."),
-        KeyRow([_k(a) for a in AMMO_HOTKEYS],
-               "Выбор снаряда: бронебойный, спецснаряд, фугасный. То же делают кнопки над сводкой танка."),
-        KeyRow([_k(Action.REPAIR)],
-               f"Ремонт сбитой гусеницы, по одной за раз: от {TRACK_REPAIR_S_RANGE[0]:g} с у лёгкой машины "
-               f"до {TRACK_REPAIR_S_RANGE[1]:g} с у тяжёлой."),
-        InfoText("Оглушённая или подброшенная машина стрелять не может. "
-                 "Подробности на страницах «Снаряды» и «Попадания»."),
-
-        SectionHeader("Улучшения (только выживание)"),
-        KeyRow([_k(Action.TAKE_UPGRADE)], "Взять предложенное улучшение, когда вы стоите на останках."),
-        KeyRow([_k(Action.DECLINE_UPGRADE)], "Отказаться от улучшения: останки исчезнут."),
-
-        SectionHeader("Камера"),
-        KeyRow([make_mouse_icon("wheel")],
-               "Колёсико мыши приближает и отдаляет вид, клавиши + и − (PgUp, PgDn) делают то же: "
-               "зажмите клавишу, чтобы зум шёл плавно."),
-        KeyRow([make_mouse_icon()],
-               "Камера плавно смещается к курсору: подведите мышь к краю экрана, чтобы заглянуть вперёд. "
-               "Пока курсор у центра, камера стоит на танке."),
+        SectionHeader("Камера и прочее"),
+        KeyRow([make_mouse_icon("wheel")], "Приближение и отдаление."),
         KeyRow([_k(Action.TOGGLE_FREE_CAM), make_mouse_icon("right")],
-               "Свободная камера: правая кнопка с перетаскиванием двигает вид. Повторное нажатие возвращает камеру к танку."),
-
-        SectionHeader("После гибели (командный бой)"),
-        InfoText(f"Через {DEATH_SCREEN_S:g} с после гибели камера переходит к ближайшему живому союзнику."),
+               "Свободная камера, перетаскивание правой кнопкой."),
+        KeyRow([_k(Action.TAKE_UPGRADE), _k(Action.DECLINE_UPGRADE)],
+               "Взять улучшение или отказаться."),
         KeyRow([_k(Action.SPECTATE_PREV), _k(Action.SPECTATE_NEXT)],
-               "Переключить наблюдаемого союзника."),
-
-        SectionHeader("Выход и пауза"),
-        KeyRow([_k(Action.CANCEL)],
-               "Действует по одному слою. Сначала выключает боевой режим. Затем открывает окно выхода "
-               "(Enter в нём нажимает «Нет», чтобы не выйти случайно). Когда бой окончен или вас "
-               "уничтожили и смотреть не на кого, сразу открывает итоги боя."),
-        InfoText("Выход из командного боя до его конца засчитывается как поражение."),
-
-        SectionHeader("Конструктор"),
-        KeyRow([make_mouse_icon("wheel")],
-               "Масштаб превью техники. Вкладка «Детали» ограничивает масштаб, чтобы детали было удобно ставить."),
-        KeyRow([_k(Action.CANCEL)],
-               "На вкладке «Детали» снимает по одному слою: перетаскивание, выбранный тип детали, выбор детали. "
-               "Если снимать нечего, возвращает в «Новую игру»."),
-        KeyRow([_k(Action.DELETE_WALL)], "Удалить выбранную деталь."),
-        KeyRow([_k(Action.MIRROR)], "Отразить выбранную деталь (кроме экранов)."),
-        KeyRow(["Ctrl", _k(Action.UNDO)], "Отменить последнее действие с деталями. С Shift: повторить."),
-        KeyRow(["Ctrl", _k(Action.REDO)], "Повторить отменённое действие."),
-        KeyRow(["Shift"], "При вращении детали шаг 15°."),
-        KeyRow(["Ctrl"], "При перетаскивании и постановке детали: без привязки к сетке."),
-        KeyRow([make_mouse_icon("right")], "Снять выбор детали или выбранного типа."),
-
-        SectionHeader("Прочее"),
-        KeyRow([_k(Action.TOGGLE_DEBUG)],
-               "Отладочная информация: FPS, координаты, сведения о ботах, раундах или составе команд."),
+               "После гибели: переключить союзника."),
+        KeyRow([_k(Action.CANCEL)], "Выйти из боя."),
     ]
