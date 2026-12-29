@@ -8,8 +8,8 @@ from engine import PX_PER_M, VehicleKind
 from inputs import Action, key_label
 from world import CHUNK_SIZE
 from world.vision import blockers_near, can_see, view_polygon
-from ui.ammo_bar import occupied_corner
-from .round_overlay import block_top
+from ui.damage_feed import occupied_corner
+from ui.upgrade_bar import right_zone
 
 class DebugOverlay:
     """Строки отладки (Tab)."""
@@ -123,7 +123,7 @@ class DebugOverlay:
 
         w, h = screen.get_size()
         left_limit = occupied_corner(h)[1] - self.BOTTOM_GAP       # выше ряда кнопок снарядов
-        right_limit = block_top(screen.get_size()) - self.BOTTOM_GAP   # выше плашки раунда
+        right_limit = right_zone((w, h)).top - self.BOTTOM_GAP   # выше плашки раунда
         self._draw_columns(screen, self._left, self.MARGIN, False, left_limit)
         self._draw_columns(screen, self._right, w - self.MARGIN, True, right_limit)
 

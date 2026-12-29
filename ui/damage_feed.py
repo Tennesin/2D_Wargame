@@ -1,12 +1,10 @@
-"""ui/damage_feed.py — невидимая зона справа от сводки танка: до трёх записей «иконка + число».
-Новая запись выплывает справа и встаёт в верхний блок, старые опускаются ниже, из нижнего блока запись
-пропадает мгновенно. Запись живёт не дольше LIFE_S. О танках и бое не знает; мышь не перехватывает."""
+"""ui/damage_feed.py — невидимая зона справа от сводки танка: до трёх записей «иконка + число»."""
 import math
-
 import pygame
 
 from engine import get_text, fmt_num, FONT_SIZE_TITLE
-from .hud import MARGIN, WIDTH, HEIGHT
+from .layout import SCREEN_MARGIN
+from .tank_panel import PANEL_W, PANEL_H
 from .feed_icons import make_feed_icon, BOX_PX
 
 SLOTS = 3
@@ -15,7 +13,7 @@ BLOCK_H = BOX_PX                     # 40
 BLOCK_GAP = 6
 PITCH = BLOCK_H + BLOCK_GAP
 ZONE_GAP = 12                        # зазор между сводкой и зоной
-FEED_RIGHT = MARGIN + WIDTH + ZONE_GAP + BLOCK_W    # правая граница зоны (её читает occupied_corner)
+FEED_RIGHT = SCREEN_MARGIN + PANEL_W + ZONE_GAP + BLOCK_W
 
 LIFE_S = 5.0
 FADE_IN_S = 0.25
@@ -28,11 +26,15 @@ SHADOW_COLOR = (0, 0, 0)
 TEXT_GAP = 4                         # зазор между иконкой и числом
 
 def feed_zone(size):
-    """Прямоугольник зоны для окна size: по вертикали по центру сводки танка."""
-    w, h = size
+    """Зона ленты справа от панели танка, по центру её высоты."""
+    _, h = size
     height = SLOTS * BLOCK_H + (SLOTS - 1) * BLOCK_GAP
-    return pygame.Rect(MARGIN + WIDTH + ZONE_GAP,
-                       h - MARGIN - HEIGHT + (HEIGHT - height) // 2, BLOCK_W, height)
+    return pygame.Rect(SCREEN_MARGIN + PANEL_W + ZONE_GAP,
+                       h - SCREEN_MARGIN - (PANEL_H + height) // 2, BLOCK_W, height)
+
+def occupied_corner(screen_h):
+    """(правая граница, верхняя граница) занятой области левого нижнего угла."""
+    return FEED_RIGHT, screen_h - SCREEN_MARGIN - PANEL_H
 
 class _Entry:
     __slots__ = ("surf", "slot", "row", "dx", "age")

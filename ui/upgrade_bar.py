@@ -3,18 +3,19 @@
 from typing import NamedTuple
 import pygame
 
-from engine import (get_text, get_font, wrap_text, shade_color, lerp_color,
-                    FONT_SIZE_HEADER, FONT_SIZE_LABEL)
+from engine import (
+    get_text, get_font, wrap_text, shade_color, lerp_color, FONT_SIZE_HEADER, FONT_SIZE_LABEL
+)
 from .plate import draw_plate
-from .theme import (ACTIVE_BUTTON_COLORS, BUTTON_COLORS, PANEL_BORDER, SLIDER_BG_COLOR,
-                    TEXT_COLOR, TEXT_DIM)
+from .theme import (
+    ACTIVE_BUTTON_COLORS, BUTTON_COLORS, PANEL_BORDER, SLIDER_BG_COLOR, TEXT_COLOR, TEXT_DIM
+)
 from .widgets import Button
-from .tank_panel import panel_rect
+from .layout import SCREEN_MARGIN, LAYOUT_GAP, ROUND_BLOCK_H, ROUND_BLOCK_W
 
 SLOTS = 3
 CELL = 52                  # сторона ячейки
 GAP = 8                    # зазор между ячейками и до соседних элементов
-BOTTOM_MARGIN = 10         # от нижнего края окна до нижней ячейки
 TRI_W, TRI_H = 18, 44
 ROW_W = 340                # ширина раскрытой строки
 CARD_W = 300
@@ -47,21 +48,21 @@ class OfferView(NamedTuple):
     decline_label: str
 
 def _geometry(size):
-    """(треугольник, [прямоугольники ячеек]) для окна size. Колонка стоит на одной линии с панелью танка
-    и прижата к ней слева."""
+    """(треугольник, [ячейки]): колонка у правого края над плашкой раунда."""
     w, h = size
     col_h = SLOTS * CELL + (SLOTS - 1) * GAP
-    top = h - BOTTOM_MARGIN - col_h
-    right = panel_rect(size).left - GAP
+    top = h - SCREEN_MARGIN - ROUND_BLOCK_H - LAYOUT_GAP - col_h
+    right = w - SCREEN_MARGIN
     tri = pygame.Rect(right - TRI_W, top + col_h // 2 - TRI_H // 2, TRI_W, TRI_H)
     x = tri.left - GAP - CELL
     return tri, [pygame.Rect(x, top + i * (CELL + GAP), CELL, CELL) for i in range(SLOTS)]
 
 def right_zone(size):
-    """Область, которую панель занимает всегда (ячейки и треугольник): от неё уходят указатели у края."""
+    """Занятая область правого нижнего угла: слоты и плашка раунда."""
     _, cells = _geometry(size)
-    left, top = cells[0].left, cells[0].top
-    return pygame.Rect(left, top, size[0] - left, cells[-1].bottom - top)
+    left = min(cells[0].left, size[0] - SCREEN_MARGIN - ROUND_BLOCK_W)
+    top = cells[0].top
+    return pygame.Rect(left, top, size[0] - left, size[1] - top)
 
 class UpgradeBar:
     def __init__(self):

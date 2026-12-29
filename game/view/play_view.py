@@ -1,6 +1,4 @@
 """game/view/play_view.py — всё, что рисуется в партии."""
-from ui import TankHud
-
 from ..hud.artillery_warning import ArtilleryWarning
 from ..hud.bot_markers import BotMarkers
 from ..hud.debug import DebugOverlay
@@ -12,10 +10,9 @@ from .world_renderer import Renderer
 from .fog_renderer import FogRenderer
 
 class PlayView:
-    def __init__(self, world, clock, match, ammo_bar, tank_panel,
+    def __init__(self, world, clock, match, tank_panel,
                  notifier, settings, mode_hud, kill_feed):
         self.match = match
-        self.ammo_bar = ammo_bar
         self.tank_panel = tank_panel
         self.notifier = notifier
         self.mode_hud = mode_hud
@@ -39,7 +36,7 @@ class PlayView:
                                   world=world, seed=match.seed, input_handler=match.input,
                                   modes=match.modes, spawner=match.spawner, loot=match.loot,
                                   ram=match.ram, show_fps=settings.show_fps)
-        self.hud = HudOverlay(TankHud(), match.player, match.spectator, match.rules)
+        self.hud = HudOverlay(match.player, match.spectator, match.rules)
         self.inspector = HoverInspector(ctx, match.input, match.modes, vision)
         notifier.visible = vision.point_visible
 
@@ -67,8 +64,7 @@ class PlayView:
         self.mode_hud.draw_world(screen)
         self.artillery_warning.draw(screen)
         # --- общая база: панели ---
-        if alive:
-            self.ammo_bar.draw(screen, mouse, m.player.ammo)
+        if alive or m.spectator.active:
             self.tank_panel.draw(screen, mouse)
         self.debug.draw(screen)
         self.hud.draw(screen)

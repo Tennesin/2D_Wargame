@@ -3,7 +3,7 @@ import math
 import pygame
 
 from engine import clamp
-from ui.ammo_bar import occupied_corner
+from ui.damage_feed import occupied_corner
 from ui.upgrade_bar import right_zone
 
 CLEARANCE = 12          # зазор до интерфейса, px

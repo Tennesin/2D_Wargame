@@ -1,12 +1,10 @@
-"""game/scenes/play.py — игровая сцена: связывает партию (match) с интерфейсом и отрисовкой.
-Логики боя здесь нет: она в Match; рисование в PlayView. Сборка тяжёлая, поэтому она вынесена
-в генератор load(): его по кусочкам выполняет LoadingScene."""
+"""game/scenes/play.py — игровая сцена: связывает партию (match) с интерфейсом и отрисовкой."""
 import pygame
 
 from engine import PLAYER_TEAM, WORLD
-from inputs import InputHandler, AMMO_HOTKEYS, key_label, Action
-from ui import AmmoBar, TankPanel, SILHOUETTE_BOX, DELETE_BUTTON_COLORS, KillFeed
-from vehicles import make_vehicle, AMMO_TYPES, RENDERERS, build_silhouette
+from inputs import InputHandler, Action
+from ui import TankPanel, DELETE_BUTTON_COLORS, KillFeed
+from vehicles import make_vehicle
 from world import Camera, WorldGenerator
 
 from ..content import texts
@@ -49,27 +47,22 @@ class PlayScene(Scene):
         WORLD.set_size(self.map_data.width_m, self.map_data.length_m)
         self.camera = Camera(*size)
         tank = make_vehicle(session.kind, session.spec(), team=PLAYER_TEAM)
-        self.ammo_bar = AmmoBar([(kind, AMMO_TYPES[kind].code, key_label(action))
-                                 for kind, action in zip(tank.spec.ammo_kinds, AMMO_HOTKEYS)],
-                                tank.select_ammo)
         self.mode_hud = make_mode_hud(session.mode_key)
         self.tank_panel = TankPanel()
-        renderer = RENDERERS[session.kind]()
-        self.tank_panel.set_silhouette(build_silhouette(renderer, tank, SILHOUETTE_BOX))
-        self.input = InputHandler([self.pause, *self.mode_hud.input_layers,
-                                   self.tank_panel, self.ammo_bar])
+        self.input = InputHandler([self.pause, *self.mode_hud.input_layers, self.tank_panel])
         self.notifier = Notifier(tank)
         self.match = Match(self.map_data, tank, self.camera, self.input, self.notifier,
                            make_rules(session), session.settings)
         self.camera.center_on(*tank.hull_obb()[:2])
         self.mode_hud.attach(self.match)
-        self.panel_link = TankPanelLink(self.tank_panel, tank, self.match.modes)
+        self.panel_link = TankPanelLink(self.tank_panel, tank, self.match.modes,
+                                        self.match.spectator)
         self.kill_feed = KillFeed()
         self.kill_link = KillFeedLink(self.kill_feed, self.match.fleet)
 
         yield 0.55, texts.LOADING_SCENERY
         self.view = PlayView(WorldGenerator(self.seed), self._clock, self.match,
-                             self.ammo_bar, self.tank_panel, self.notifier, session.settings,
+                             self.tank_panel, self.notifier, session.settings,
                              self.mode_hud, self.kill_feed)
         self.view.renderer.set_anchor(tank.x, tank.y)
         for part in self.view.renderer.preload_iter(self.camera):
@@ -125,7 +118,6 @@ class PlayScene(Scene):
         if 0 in size:                                    # окно свёрнуто
             return
 
-        self.ammo_bar.update(size)
         self.mode_hud.layout(size)
         self.tank_panel.update(size)
 

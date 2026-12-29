@@ -16,8 +16,7 @@ ICON_PX = 26
 class HudOverlay:
     """Сводка по танку и центральные надписи. Приоритет: исход, затем наблюдение, затем гибель."""
 
-    def __init__(self, hud, tank, spectator=None, rules=None):
-        self.hud = hud
+    def __init__(self, tank, spectator=None, rules=None):
         self.tank = tank
         self.spectator = spectator
         self.rules = rules
@@ -54,12 +53,8 @@ class HudOverlay:
     # ---------- кадр ----------
     def draw(self, screen):
         spectating = self.spectator is not None and self.spectator.active
-        if spectating:
-            self.hud.draw(screen, self.spectator.target)
-        elif self.tank.alive:
-            self.hud.draw(screen, self.tank)
-
         outcome = self.rules.outcome if self.rules is not None else None
+
         if outcome is not None:
             self._draw_outcome(screen, outcome)
         elif not self.tank.alive:

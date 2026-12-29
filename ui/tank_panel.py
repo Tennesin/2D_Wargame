@@ -1,50 +1,51 @@
-"""ui/tank_panel.py — панель танка у правого нижнего угла: слева силуэт с модулями (гусеницы), справа
-полоска-разделитель и колонка иконок (снаряд и проходимость). Красные углы при оглушении.
-О танках не знает: силуэт и состояние модулей приходят снаружи."""
+"""ui/tank_panel.py — единая панель танка в левом нижнем углу: здоровье, силуэт с гусеницами,
+скорость, проходимость, перезарядка и снаряды. О танках не знает: все данные приходят снаружи."""
 import math
 from typing import NamedTuple
 import pygame
 
-from engine import clamp, get_text
+from engine import clamp, fmt_num, get_text, hp_color, COLOR_GOOD, FONT_SIZE_LABEL
 from .ammo_icons import make_ammo_icon
+from .layout import SCREEN_MARGIN
 from .plate import draw_plate
-from .theme import PANEL_BORDER, TEXT_DIM
+from .theme import BUTTON_COLORS, PANEL_BORDER, TEXT_COLOR, TEXT_DIM, SLIDER_BG_COLOR
 
-PANEL_SIDE = 172             # сторона квадрата = высота колонки ячеек улучшений (3 * 52 + 2 * 8)
-PANEL_RADIUS = 8             # скругление плашки
-EDGE_MARGIN = 10             # от правого края окна
-BOTTOM_MARGIN = 10           # от нижнего края окна
-ICON_COL_W = 46              # колонка иконок справа внутри квадрата
-PAD = 8                      # отступ силуэта от краёв своей области
-SIL_PAD_V = 14               # вертикальный запас под силуэт: ствол целиком и контур не касаются плашки
-DIVIDER_INSET = 12           # полоска не доходит до верха и низа квадрата
-LOCK_COLOR = (255, 150, 40)            # подброс: стрелять нельзя
-LOCK_RING_PAD = 5
+PANEL_W = 270
+PANEL_RADIUS = 8
+PAD = 8
+ROW_GAP = 6
+HP_H = 20
+BODY_H = 146
+RELOAD_H = 16
+SLOT_H = 52
+SLOT_GAP = 6
+SLOT_COUNT = 3
+INFO_W = 64                    # колонка «скорость и проходимость»
+SLOT_W = (PANEL_W - 2 * PAD - (SLOT_COUNT - 1) * SLOT_GAP) // SLOT_COUNT
+PANEL_H = 2 * PAD + HP_H + BODY_H + RELOAD_H + SLOT_H + 3 * ROW_GAP
 
-# размер области, в которую вписывается силуэт (его строит vehicles.build_silhouette)
-SILHOUETTE_BOX = (PANEL_SIDE - ICON_COL_W - 2 * PAD, PANEL_SIDE - 2 * SIL_PAD_V)
+SILHOUETTE_BOX = (PANEL_W - 2 * PAD - INFO_W, BODY_H)
 
-# --- модули на силуэте (гусеницы) ---
+# --- модули на силуэте ---
 MODULE_OK = "ok"
 MODULE_BROKEN = "broken"
 MODULE_REPAIR = "repair"
-MODULE_RADIUS_M = 0.22                 # скругление гусеницы, м корпуса (как в рендерере)
+MODULE_RADIUS_M = 0.22
 C_BROKEN = (225, 55, 45)
 C_BROKEN_EDGE = (90, 15, 12)
-C_REPAIR_BASE = (120, 100, 25)         # ремонт: фон
-C_REPAIR = (255, 215, 60)              # ремонт: заливка прогресса
+C_REPAIR_BASE = (120, 100, 25)
+C_REPAIR = (255, 215, 60)
 C_REPAIR_EDGE = (90, 70, 10)
 
-# --- колонка иконок ---
-ICON_SLOT = 34                         # сторона слота иконки
-ICON_FROM_EDGE = 44                    # центр верхнего слота от верха квадрата
-BULLET_SIZE = (34, 20)                 # иконка снаряда до поворота (остриём вправо)
-BULLET_DIM_ALPHA = 85                  # режим стрельбы выключен: почти прозрачная
-GLOW_COLOR = (255, 215, 70)
-GLOW_PAD = 6                           # запас под свечение вокруг иконки
-GLOW_SHRINK = 3                        # во сколько раз уменьшаем перед растяжением: так получается размытие
+# --- снаряды ---
+ICON_SIZE = (38, 20)
+C_COMBAT = (255, 215, 70)
+C_COMBAT_BG = (110, 92, 40)
+LOCK_COLOR = (255, 150, 40)
+C_LOADING = (200, 140, 50)
+C_READY = (70, 140, 70)
 
-# --- проходимость «>>» ---
+# --- проходимость ---
 TERRAIN_PLAIN = "plain"
 TERRAIN_WATER = "water"
 TERRAIN_MUD = "mud"
@@ -52,37 +53,35 @@ TERRAIN_COLORS = {TERRAIN_PLAIN: (200, 205, 212),
                   TERRAIN_WATER: (90, 170, 230),
                   TERRAIN_MUD: (160, 120, 75)}
 SPEED_EDGE = (20, 22, 26)
-SPEED_FROM_EDGE = 52                   # центр значка «>>» от низа квадрата (ниже остаётся место под подпись)
-PERCENT_SIZE = 14
+SPEED_ICON = 34
 
-# --- оглушение: красные углы ---
-STUN_RADIUS = 64                       # на сколько px красное свечение заходит от угла
+# --- оглушение ---
+STUN_RADIUS = 64
 STUN_COLOR = (230, 40, 35)
-STUN_MAX_ALPHA = 200                   # прозрачность в самом углу
-STUN_CURVE = 1.6                       # чем больше, тем быстрее свечение гаснет к центру
+STUN_MAX_ALPHA = 200
+STUN_CURVE = 1.6
 STUN_FADE_IN_S = 0.12
-STUN_FADE_OUT_S = 0.3                  # плавное затухание в конце оглушения
+STUN_FADE_OUT_S = 0.3
 STUN_PULSE_HZ = 2.0
-STUN_PULSE_DEPTH = 0.25                # на сколько падает яркость в провале пульса
+STUN_PULSE_DEPTH = 0.25
 
 class ModuleView(NamedTuple):
-    rect: tuple                        # (u0, v0, u1, v1) в метрах корпуса (u вправо, v назад)
-    state: str                         # MODULE_OK / MODULE_BROKEN / MODULE_REPAIR
-    progress: float = 0.0              # для MODULE_REPAIR: доля ремонта 0..1
+    rect: tuple                 # (u0, v0, u1, v1) в метрах корпуса
+    state: str
+    progress: float = 0.0
+
+class AmmoSlot(NamedTuple):
+    kind: object                # AmmoKind
+    key: str                    # подпись клавиши ("" — не показывать)
+    penetration: float          # пробитие, мм
 
 def panel_rect(size):
-    """Прямоугольник панели для окна size. Его же читает UpgradeBar, чтобы встать левее."""
-    w, h = size
-    return pygame.Rect(w - EDGE_MARGIN - PANEL_SIDE, h - BOTTOM_MARGIN - PANEL_SIDE,
-                       PANEL_SIDE, PANEL_SIDE)
-
-# ==========================================
-# ЗАГОТОВКИ (строятся один раз)
-# ==========================================
+    """Прямоугольник панели для окна size."""
+    _, h = size
+    return pygame.Rect(SCREEN_MARGIN, h - SCREEN_MARGIN - PANEL_H, PANEL_W, PANEL_H)
 
 def _make_stun_glow():
-    """Квадрат панели с красным свечением в четырёх углах. Строится из одной четверти (отражениями),
-    затем обрезается по скруглению плашки, чтобы красное не вылезало за её углы."""
+    """Красное свечение в четырёх углах панели."""
     r = STUN_RADIUS
     quarter = pygame.Surface((r, r), pygame.SRCALPHA)
     for y in range(r):
@@ -92,22 +91,22 @@ def _make_stun_glow():
                 alpha = round(STUN_MAX_ALPHA * (1.0 - d) ** STUN_CURVE)
                 quarter.set_at((x, y), (*STUN_COLOR, alpha))
 
-    side = PANEL_SIDE
-    glow = pygame.Surface((side, side), pygame.SRCALPHA)
+    w, h = PANEL_W, PANEL_H
+    glow = pygame.Surface((w, h), pygame.SRCALPHA)
     glow.blit(quarter, (0, 0))
-    glow.blit(pygame.transform.flip(quarter, True, False), (side - r, 0))
-    glow.blit(pygame.transform.flip(quarter, False, True), (0, side - r))
-    glow.blit(pygame.transform.flip(quarter, True, True), (side - r, side - r))
+    glow.blit(pygame.transform.flip(quarter, True, False), (w - r, 0))
+    glow.blit(pygame.transform.flip(quarter, False, True), (0, h - r))
+    glow.blit(pygame.transform.flip(quarter, True, True), (w - r, h - r))
 
-    mask = pygame.Surface((side, side), pygame.SRCALPHA)
+    mask = pygame.Surface((w, h), pygame.SRCALPHA)
     pygame.draw.rect(mask, (255, 255, 255, 255), mask.get_rect(), border_radius=PANEL_RADIUS)
-    glow.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)       # вне скругления альфа станет 0
+    glow.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
     return glow
 
 def _make_speed_icon(color):
-    """Значок «>>»: два шеврона. Рисуется в 4 раза крупнее и сжимается, чтобы края были гладкими."""
+    """Значок «>>»."""
     ss = 4
-    size = ICON_SLOT
+    size = SPEED_ICON
     big = pygame.Surface((size * ss, size * ss), pygame.SRCALPHA)
     w, h, th, gap = 11 * ss, 22 * ss, 5 * ss, 9 * ss
     x0 = (size * ss - (w + gap)) / 2.0
@@ -121,85 +120,89 @@ def _make_speed_icon(color):
 
 class TankPanel:
     def __init__(self):
-        self.rect = pygame.Rect(0, 0, PANEL_SIDE, PANEL_SIDE)
-        self.icon_col = pygame.Rect(0, 0, ICON_COL_W, PANEL_SIDE)
-        self.bullet_slot = pygame.Rect(0, 0, ICON_SLOT, ICON_SLOT)
-        self.speed_slot = pygame.Rect(0, 0, ICON_SLOT, ICON_SLOT)
-        self.silhouette = None          # объект Silhouette (vehicles) или None
-        self.silhouette_pos = (0, 0)    # левый верхний угол силуэта на экране
+        self.on_select = None           # функция(AmmoKind): клик по снаряду
+        self.silhouette = None
+        self.silhouette_pos = (0, 0)
+        self.modules = ()
 
-        self.modules = ()               # [ModuleView, ...]: ставит TankPanelLink каждый кадр
-        self.ammo = None                # текущий снаряд (AmmoKind) или None
-        self.firing = False             # включён ли боевой режим
-        self.stun_left = 0.0            # сколько секунд осталось оглушения
-        self.lift_left = 0.0            # сколько секунд осталось подброса (стрельба заблокирована)
+        self.hp = 0.0
+        self.max_hp = 1.0
+        self.reload_left = 0.0
+        self.reload_total = 0.0
+        self.speed_kmh = 0.0
+
+        self.ammo_slots = ()
+        self.ammo = None
+        self.firing = False
+        self.stun_left = 0.0
+        self.lift_left = 0.0
         self.lift_total = 0.0
-        self.terrain = TERRAIN_PLAIN    # TERRAIN_PLAIN / TERRAIN_WATER / TERRAIN_MUD
-        self.speed_pct = 100            # влияние местности на скорость, %
+        self.terrain = TERRAIN_PLAIN
+        self.speed_pct = 100
 
-        self._bullets = {}              # снаряд -> (бледная иконка, яркая иконка, свечение)
-        self._speed_icons = {}          # вид местности -> значок «>>»
+        self._ammo_icons = {}
+        self._speed_icons = {}
         self._stun_glow = _make_stun_glow()
-        self._stun_since = 0            # момент (мс), когда началось текущее оглушение
+        self._stun_since = 0
         self._size = None
         self.update(pygame.display.get_surface().get_size())
 
-    # ---------- состояние ----------
+    # ---------- раскладка ----------
     def update(self, size):
-        """Раскладка пересчитывается только при смене размера окна."""
         if size != self._size:
             self._size = size
             self._relayout()
 
+    def _relayout(self):
+        self.rect = panel_rect(self._size)
+        x, y = self.rect.x + PAD, self.rect.y + PAD
+        inner = PANEL_W - 2 * PAD
+        self.hp_bar = pygame.Rect(x, y, inner, HP_H)
+        y += HP_H + ROW_GAP
+        self.body = pygame.Rect(x, y, inner, BODY_H)
+        y += BODY_H + ROW_GAP
+        self.reload_bar = pygame.Rect(x, y, inner, RELOAD_H)
+        y += RELOAD_H + ROW_GAP
+        self.slot_rects = [pygame.Rect(x + i * (SLOT_W + SLOT_GAP), y, SLOT_W, SLOT_H)
+                           for i in range(SLOT_COUNT)]
+        self._place_silhouette()
+
+    def _place_silhouette(self):
+        if self.silhouette is None:
+            return
+        w, h = self.silhouette.surface.get_size()
+        cx = self.body.x + SILHOUETTE_BOX[0] // 2
+        self.silhouette_pos = (cx - w // 2, self.body.centery - h // 2)
+
+    # ---------- данные ----------
     def set_silhouette(self, silhouette):
         self.silhouette = silhouette
-        self._relayout()
+        self._place_silhouette()
 
     def set_modules(self, modules):
         self.modules = modules
 
-    def set_weapon(self, ammo, firing):
-        self.ammo = ammo
+    def set_vitals(self, hp, max_hp, reload_left, reload_total, speed_kmh):
+        self.hp, self.max_hp = hp, max_hp
+        self.reload_left, self.reload_total = reload_left, reload_total
+        self.speed_kmh = speed_kmh
+
+    def set_ammo(self, slots, selected, firing):
+        self.ammo_slots = slots
+        self.ammo = selected
         self.firing = firing
 
     def set_lift(self, left, total):
-        self.lift_left = left
-        self.lift_total = total
-
-    def _draw_lock(self, screen):
-        """Перечёркнутое кольцо вокруг иконки снаряда с дугой оставшегося времени."""
-        if self.lift_left <= 0.0 or self.lift_total <= 0.0:
-            return
-        cx, cy = self.bullet_slot.center
-        r = ICON_SLOT // 2 + LOCK_RING_PAD
-        frac = clamp(self.lift_left / self.lift_total, 0.0, 1.0)
-        rect = pygame.Rect(cx - r, cy - r, 2 * r, 2 * r)
-        pygame.draw.circle(screen, (90, 55, 20), (cx, cy), r, 2)
-        pygame.draw.arc(screen, LOCK_COLOR, rect, math.pi / 2, math.pi / 2 + 2.0 * math.pi * frac, 3)
-        d = round(r * 0.7)
-        pygame.draw.line(screen, LOCK_COLOR, (cx - d, cy + d), (cx + d, cy - d), 3)
+        self.lift_left, self.lift_total = left, total
 
     def set_stun(self, seconds_left):
-        """Сколько секунд осталось оглушения (0: нет). Начало оглушения запоминаем для плавного появления."""
         if seconds_left > 0.0 and self.stun_left <= 0.0:
             self._stun_since = pygame.time.get_ticks()
         self.stun_left = seconds_left
 
     def set_terrain(self, kind, k):
-        """kind: TERRAIN_*, k: множитель скорости от местности (0..1)."""
         self.terrain = kind
         self.speed_pct = round(k * 100.0)
-
-    def _relayout(self):
-        self.rect = panel_rect(self._size)
-        self.icon_col = pygame.Rect(self.rect.right - ICON_COL_W, self.rect.y, ICON_COL_W, PANEL_SIDE)
-        cx = self.icon_col.centerx
-        self.bullet_slot.center = (cx, self.rect.y + ICON_FROM_EDGE)
-        self.speed_slot.center = (cx, self.rect.bottom - SPEED_FROM_EDGE)
-        if self.silhouette is not None:
-            w, h = self.silhouette.surface.get_size()
-            sx = self.rect.x + (PANEL_SIDE - ICON_COL_W) // 2     # центр левой области
-            self.silhouette_pos = (sx - w // 2, self.rect.centery - h // 2)
 
     # ---------- интерфейс слоя ----------
     def covers(self, pos):
@@ -209,65 +212,125 @@ class TankPanel:
         pass
 
     def handle_event(self, event, mouse_pos):
-        """Любые клики по панели поглощаем: выстрела в мир не будет."""
-        return event.type == pygame.MOUSEBUTTONDOWN and self.rect.collidepoint(event.pos)
-
-    # ---------- иконка снаряда ----------
-    def _bullet(self, kind):
-        """(бледная иконка, яркая иконка, свечение) для снаряда kind. Строится один раз."""
-        cached = self._bullets.get(kind)
-        if cached is not None:
-            return cached
-        icon = pygame.transform.rotate(make_ammo_icon(kind, BULLET_SIZE), 90)    # остриё вверх
-        w, h = icon.get_size()
-
-        dim = icon.copy()
-        dim.set_alpha(BULLET_DIM_ALPHA)
-
-        # свечение: форма иконки одним жёлтым цветом (цвет «пустых» пикселей тот же, чтобы края
-        # не темнели при размытии), затем уменьшение и растяжение обратно
-        size = (w + 2 * GLOW_PAD, h + 2 * GLOW_PAD)
-        flat = pygame.mask.from_surface(icon).to_surface(setcolor=(*GLOW_COLOR, 255),
-                                                         unsetcolor=(*GLOW_COLOR, 0))
-        glow = pygame.Surface(size, pygame.SRCALPHA)
-        glow.fill((*GLOW_COLOR, 0))
-        glow.blit(flat, (GLOW_PAD, GLOW_PAD))
-        small = pygame.transform.smoothscale(glow, (max(1, size[0] // GLOW_SHRINK),
-                                                    max(1, size[1] // GLOW_SHRINK)))
-        glow = pygame.transform.smoothscale(small, size)
-
-        self._bullets[kind] = (dim, icon, glow)
-        return self._bullets[kind]
+        if event.type != pygame.MOUSEBUTTONDOWN or not self.rect.collidepoint(event.pos):
+            return False
+        if event.button == 1 and self.on_select is not None:
+            for slot, rect in zip(self.ammo_slots, self.slot_rects):
+                if rect.collidepoint(event.pos):
+                    self.on_select(slot.kind)
+                    break
+        return True             # клики по панели не становятся выстрелом
 
     # ---------- рисование ----------
     def draw(self, screen, mouse_pos):
         draw_plate(screen, self.rect, alpha=205, radius=PANEL_RADIUS)
         self._draw_stun(screen)
-        x = self.icon_col.left
-        pygame.draw.line(screen, PANEL_BORDER, (x, self.rect.y + DIVIDER_INSET),
-                         (x, self.rect.bottom - DIVIDER_INSET), 1)
+        self._draw_hp(screen)
         if self.silhouette is not None:
             screen.blit(self.silhouette.surface, self.silhouette_pos)
             self._draw_modules(screen)
-        self._draw_bullet(screen)
-        self._draw_lock(screen)
         self._draw_speed(screen)
+        self._draw_reload(screen)
+        self._draw_ammo(screen, mouse_pos)
+
+    @staticmethod
+    def _text(screen, text, size, color, **anchor):
+        label = get_text(text, size, color)
+        rect = label.get_rect(**anchor)
+        screen.blit(get_text(text, size, (0, 0, 0)), rect.move(1, 1))
+        screen.blit(label, rect)
+
+    def _bar(self, screen, rect, frac, color, text):
+        pygame.draw.rect(screen, SLIDER_BG_COLOR, rect, border_radius=4)
+        if frac > 0.0:
+            fill = pygame.Rect(rect.x, rect.y, max(2, int(rect.w * frac)), rect.h)
+            pygame.draw.rect(screen, color, fill, border_radius=4)
+        pygame.draw.rect(screen, PANEL_BORDER, rect, 1, border_radius=4)
+        self._text(screen, text, FONT_SIZE_LABEL, TEXT_COLOR, center=rect.center)
+
+    def _draw_hp(self, screen):
+        frac = clamp(self.hp / self.max_hp, 0.0, 1.0) if self.max_hp > 0 else 0.0
+        # цвет приглушаем, чтобы белый текст читался поверх полоски
+        color = tuple(int(c * 0.65) for c in hp_color(frac))
+        self._bar(screen, self.hp_bar, frac, color,
+                  f"{fmt_num(self.hp)} / {fmt_num(self.max_hp)}")
+
+    def _draw_reload(self, screen):
+        if self.reload_left <= 0.0 or self.reload_total <= 0.0:
+            self._bar(screen, self.reload_bar, 1.0, C_READY, "готово")
+            return
+        frac = clamp(1.0 - self.reload_left / self.reload_total, 0.0, 1.0)
+        self._bar(screen, self.reload_bar, frac, C_LOADING, f"{self.reload_left:.1f} с")
+
+    def _draw_speed(self, screen):
+        cx = self.body.right - INFO_W // 2
+        self._text(screen, f"{abs(self.speed_kmh):.0f}", 28, TEXT_COLOR,
+                   midtop=(cx, self.body.y + 6))
+        unit = "назад" if self.speed_kmh < -0.5 else "км/ч"
+        self._text(screen, unit, 14, TEXT_DIM, midtop=(cx, self.body.y + 40))
+
+        icon = self._speed_icons.get(self.terrain)
+        if icon is None:
+            icon = self._speed_icons[self.terrain] = _make_speed_icon(TERRAIN_COLORS[self.terrain])
+        screen.blit(icon, icon.get_rect(center=(cx, self.body.bottom - 42)))
+        color = TEXT_DIM if self.terrain == TERRAIN_PLAIN else TERRAIN_COLORS[self.terrain]
+        self._text(screen, f"{self.speed_pct}%", 14, color, midtop=(cx, self.body.bottom - 22))
+
+    def _ammo_icon(self, kind):
+        icon = self._ammo_icons.get(kind)
+        if icon is None:
+            icon = self._ammo_icons[kind] = make_ammo_icon(kind, ICON_SIZE)
+        return icon
+
+    def _draw_ammo(self, screen, mouse_pos):
+        for slot, rect in zip(self.ammo_slots, self.slot_rects):
+            selected = slot.kind is self.ammo
+            if selected and self.firing:
+                bg = C_COMBAT_BG
+            elif rect.collidepoint(mouse_pos):
+                bg = BUTTON_COLORS["hover"]
+            else:
+                bg = BUTTON_COLORS["normal"]
+            pygame.draw.rect(screen, bg, rect, border_radius=5)
+            if selected:
+                border = C_COMBAT if self.firing else COLOR_GOOD
+                pygame.draw.rect(screen, border, rect, 3, border_radius=5)
+            else:
+                pygame.draw.rect(screen, PANEL_BORDER, rect, 1, border_radius=5)
+
+            icon = self._ammo_icon(slot.kind)
+            screen.blit(icon, icon.get_rect(center=(rect.centerx, rect.y + 20)))
+            if slot.key:
+                self._text(screen, slot.key, 12, TEXT_DIM, topright=(rect.right - 5, rect.y + 3))
+            self._text(screen, f"{slot.penetration:.0f} мм", 14, TEXT_COLOR,
+                       midbottom=(rect.centerx, rect.bottom - 4))
+            if selected:
+                self._draw_lock(screen, rect)
+
+    def _draw_lock(self, screen, rect):
+        """Подброс: стрелять нельзя. Крест и убывающая полоска на выбранном снаряде."""
+        if self.lift_left <= 0.0 or self.lift_total <= 0.0:
+            return
+        frac = clamp(self.lift_left / self.lift_total, 0.0, 1.0)
+        inner = rect.inflate(-16, -16)
+        pygame.draw.line(screen, LOCK_COLOR, inner.topleft, inner.bottomright, 3)
+        pygame.draw.line(screen, LOCK_COLOR, inner.bottomleft, inner.topright, 3)
+        pygame.draw.rect(screen, LOCK_COLOR, (rect.x, rect.y - 4, round(rect.w * frac), 3))
 
     def _draw_stun(self, screen):
-        """Красные углы, пока техника оглушена: плавное появление, лёгкая пульсация, затухание в конце."""
         if self.stun_left <= 0.0:
             return
-        age = (pygame.time.get_ticks() - self._stun_since) / 1000.0
+        now = pygame.time.get_ticks()
+        age = (now - self._stun_since) / 1000.0
         k = min(1.0, age / STUN_FADE_IN_S, self.stun_left / STUN_FADE_OUT_S)
         if k <= 0.0:
             return
-        phase = 2.0 * math.pi * STUN_PULSE_HZ * pygame.time.get_ticks() / 1000.0
+        phase = 2.0 * math.pi * STUN_PULSE_HZ * now / 1000.0
         pulse = 1.0 - STUN_PULSE_DEPTH * (0.5 + 0.5 * math.sin(phase))
         self._stun_glow.set_alpha(round(255 * k * pulse))
         screen.blit(self._stun_glow, self.rect.topleft)
 
     def _draw_modules(self, screen):
-        """Сломанные и ремонтируемые гусеницы поверх силуэта. Целые не рисуем: они уже в силуэте."""
         sil = self.silhouette
         ox, oy = self.silhouette_pos
         radius = max(1, round(MODULE_RADIUS_M * sil.px_per_m))
@@ -285,32 +348,9 @@ class TankPanel:
                 continue
             pygame.draw.rect(screen, C_REPAIR_BASE, r, border_radius=radius)
             fill_h = round(r.h * clamp(m.progress, 0.0, 1.0))
-            if fill_h > 0:                                    # яркая заливка растёт снизу вверх
+            if fill_h > 0:
                 old = screen.get_clip()
                 screen.set_clip(pygame.Rect(r.x, r.bottom - fill_h, r.w, fill_h))
                 pygame.draw.rect(screen, C_REPAIR, r, border_radius=radius)
                 screen.set_clip(old)
             pygame.draw.rect(screen, C_REPAIR_EDGE, r, 1, border_radius=radius)
-
-    def _draw_bullet(self, screen):
-        if self.ammo is None:
-            return
-        dim, bright, glow = self._bullet(self.ammo)
-        center = self.bullet_slot.center
-        if self.firing:
-            rect = glow.get_rect(center=center)
-            screen.blit(glow, rect)
-            screen.blit(glow, rect)                           # дважды: размытое свечение иначе слишком слабое
-            screen.blit(bright, bright.get_rect(center=center))
-        else:
-            screen.blit(dim, dim.get_rect(center=center))
-
-    def _draw_speed(self, screen):
-        """Значок «>>» цвета местности и процент скорости под ним."""
-        icon = self._speed_icons.get(self.terrain)
-        if icon is None:
-            icon = self._speed_icons[self.terrain] = _make_speed_icon(TERRAIN_COLORS[self.terrain])
-        screen.blit(icon, icon.get_rect(center=self.speed_slot.center))
-        color = TEXT_DIM if self.terrain == TERRAIN_PLAIN else TERRAIN_COLORS[self.terrain]
-        label = get_text(f"{self.speed_pct}%", PERCENT_SIZE, color)
-        screen.blit(label, label.get_rect(midtop=(self.speed_slot.centerx, self.speed_slot.bottom + 1)))

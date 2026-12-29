@@ -1,17 +1,14 @@
 """game/hud/round_overlay.py — единая плашка над панелью танка: номер раунда, враги и таймер."""
 import math
-
 import pygame
 
 from engine import get_text, FONT_SIZE_LABEL
 from ui import draw_plate
-from ui.tank_panel import panel_rect
 from ui.theme import TEXT_COLOR, LINE_COLOR
+from ui.layout import SCREEN_MARGIN, ROUND_BLOCK_H as BLOCK_H
 from ..content import texts
 from ..match.rounds.spawner import RoundPhase
 
-GAP = 8                      # зазор между плашкой и панелью танка
-BLOCK_H = 30                 # высота плашки
 PAD_X = 7                    # внутренний отступ каждой секции по бокам
 CLOCK_R = 7                  # радиус значка часов
 CLOCK_GAP = 5                # зазор между часами и числом
@@ -63,9 +60,9 @@ class RoundOverlay:
         w_time = 2 * CLOCK_R + CLOCK_GAP + max(time_ref, time_s.get_width()) + 2 * PAD_X
 
         # --- общий прямоугольник над панелью танка, правый край совпадает с её правым краем ---
-        panel = panel_rect(screen.get_size())
         rect = pygame.Rect(0, 0, w_round + w_bots + w_time, BLOCK_H)
-        rect.bottomright = (panel.right, panel.top - GAP)
+        rect.bottomright = (screen.get_width() - SCREEN_MARGIN,
+                            screen.get_height() - SCREEN_MARGIN)
         draw_plate(screen, rect, alpha=205, radius=8)
 
         cy = rect.centery
