@@ -39,6 +39,7 @@ class PlayView:
         self.hud = HudOverlay(match.player, match.spectator, match.rules)
         self.inspector = HoverInspector(ctx, match.input, match.modes, vision)
         notifier.visible = vision.point_visible
+        notifier.known = vision.vehicle_visible
 
     def handle_hotkeys(self):
         """Клавиши, которые управляют только показом (сейчас: отладка)."""

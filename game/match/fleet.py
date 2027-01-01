@@ -63,12 +63,14 @@ class Fleet:
         """Задевает ли прямоугольник хоть одну живую машину (для SpawnFinder и WallEditor)."""
         return any(t.hits_obb(obb) for t in self.vehicles if t.alive)
 
-    def raycast(self, x0, y0, x1, y1, ignore=None):
-        """Источник для TargetSet. Машины той же команды, что и стрелок, снаряд не задевает."""
+    def raycast(self, x0, y0, x1, y1, ignore=None, visible=None):
+        """Источник для TargetSet."""
         team = getattr(ignore, "team", None)
         best = None
         for t in self.vehicles:
             if not t.alive or t is ignore or (team is not None and t.team == team):
+                continue
+            if visible is not None and not visible(t):
                 continue
             res = t.raycast(x0, y0, x1, y1)
             if res is not None and (best is None or res[1] < best[1]):

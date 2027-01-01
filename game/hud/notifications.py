@@ -77,6 +77,7 @@ class Notifier:
     def __init__(self, player):
         self.player = player
         self.visible = None
+        self.known = None
         self._feed = []
         self._floaters = []
         self.feed = DamageFeed()
@@ -119,6 +120,11 @@ class Notifier:
         """Враг ли vehicle для игрока."""
         return vehicle is not self.player and vehicle.team is not self.player.team
 
+    def _hidden(self, target):
+        """Враг в тумане: игрок не должен знать, что с ним происходит."""
+        return (self.known is not None and target.target_type is TargetType.VEHICLE
+                and self._is_foe(target) and not self.known(target))
+
     def _push(self, icon, tone, value):
         """Событие для иконочной ленты. Одинаковые «иконка + тон» за один кадр складываются в одно число."""
         for item in self._pending:
@@ -130,6 +136,9 @@ class Notifier:
     # ---------- события боя ----------
     def on_hit(self, owner, target, normal, res, dealt):
         """Снаряд owner попал в target."""
+        if self._hidden(target):
+            return
+
         if res.ricochet:
             self.on_ricochet(owner, target)
             return
@@ -144,6 +153,9 @@ class Notifier:
 
     def on_ricochet(self, owner, target):
         """Рикошеты в иконочную ленту не попадают."""
+        if self._hidden(target):
+            return
+
         me = self.player
         if target is me:
             self.float_at(me.x, me.y, "рикошет", C_GOOD)
@@ -191,6 +203,9 @@ class Notifier:
 
     def on_splash(self, owner, target, dealt):
         """Осколки фугаса задели target (не прямая цель)."""
+        if self._hidden(target):
+            return
+
         me = self.player
         if target is me:
             self._push(FeedIcon.SHIELD, FeedTone.WARN, dealt)
@@ -214,6 +229,9 @@ class Notifier:
 
     def on_track_broken(self, owner, target, side):
         """Сбитые гусеницы игнорируются."""
+        if self._hidden(target):
+            return
+
         me = self.player
         icon = self._icon("track_broken")
         if target is me:
@@ -252,6 +270,9 @@ class Notifier:
 
     def on_module_absorb(self, owner, target, module, lost_mm):
         """Внешний модуль (гусеница, экран) съел часть пробития."""
+        if self._hidden(target):
+            return
+
         me = self.player
         if target is me:
             color = C_GOOD

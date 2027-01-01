@@ -18,10 +18,6 @@ LOW_TIME_S = 10              # столько секунд до конца ра�
 C_WARN = (240, 210, 70)
 C_BAD = (230, 80, 70)
 
-def block_top(size):
-    """Верхняя граница плашки для окна size. Её читает DebugOverlay, чтобы правая колонка не лезла под плашку."""
-    return panel_rect(size).top - GAP - BLOCK_H
-
 class RoundOverlay:
     def __init__(self, spawner, player):
         self.spawner = spawner

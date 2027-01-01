@@ -10,21 +10,23 @@ from .layout import SCREEN_MARGIN
 from .plate import draw_plate
 from .theme import BUTTON_COLORS, PANEL_BORDER, TEXT_COLOR, TEXT_DIM, SLIDER_BG_COLOR
 
-PANEL_W = 270
+PANEL_W = 256
 PANEL_RADIUS = 8
 PAD = 8
 ROW_GAP = 6
 HP_H = 20
 BODY_H = 146
-RELOAD_H = 16
-SLOT_H = 52
-SLOT_GAP = 6
+RELOAD_TEXT_H = 18             # строка с секундами над полоской
+RELOAD_H = 8
+SLOT_W = 60
+SLOT_H = 46
+SLOT_GAP = 4                   # между ячейками по вертикали
 SLOT_COUNT = 3
-INFO_W = 64                    # колонка «скорость и проходимость»
-SLOT_W = (PANEL_W - 2 * PAD - (SLOT_COUNT - 1) * SLOT_GAP) // SLOT_COUNT
-PANEL_H = 2 * PAD + HP_H + BODY_H + RELOAD_H + SLOT_H + 3 * ROW_GAP
+COL_GAP = 6                    # между колонками: снаряды, силуэт, скорость
+INFO_W = 56                    # колонка «скорость и проходимость»
+PANEL_H = 2 * PAD + HP_H + ROW_GAP + BODY_H + RELOAD_TEXT_H + RELOAD_H
 
-SILHOUETTE_BOX = (PANEL_W - 2 * PAD - INFO_W, BODY_H)
+SILHOUETTE_BOX = (PANEL_W - 2 * PAD - SLOT_W - INFO_W - 2 * COL_GAP, BODY_H)
 
 # --- модули на силуэте ---
 MODULE_OK = "ok"
@@ -38,7 +40,7 @@ C_REPAIR = (255, 215, 60)
 C_REPAIR_EDGE = (90, 70, 10)
 
 # --- снаряды ---
-ICON_SIZE = (38, 20)
+ICON_SIZE = (34, 18)
 C_COMBAT = (255, 215, 70)
 C_COMBAT_BG = (110, 92, 40)
 LOCK_COLOR = (255, 150, 40)
@@ -160,18 +162,17 @@ class TankPanel:
         self.hp_bar = pygame.Rect(x, y, inner, HP_H)
         y += HP_H + ROW_GAP
         self.body = pygame.Rect(x, y, inner, BODY_H)
-        y += BODY_H + ROW_GAP
-        self.reload_bar = pygame.Rect(x, y, inner, RELOAD_H)
-        y += RELOAD_H + ROW_GAP
-        self.slot_rects = [pygame.Rect(x + i * (SLOT_W + SLOT_GAP), y, SLOT_W, SLOT_H)
+        self.slot_rects = [pygame.Rect(x, y + i * (SLOT_H + SLOT_GAP), SLOT_W, SLOT_H)
                            for i in range(SLOT_COUNT)]
+        y += BODY_H + RELOAD_TEXT_H
+        self.reload_bar = pygame.Rect(x, y, inner, RELOAD_H)
         self._place_silhouette()
 
     def _place_silhouette(self):
         if self.silhouette is None:
             return
         w, h = self.silhouette.surface.get_size()
-        cx = self.body.x + SILHOUETTE_BOX[0] // 2
+        cx = self.body.x + SLOT_W + COL_GAP + SILHOUETTE_BOX[0] // 2
         self.silhouette_pos = (cx - w // 2, self.body.centery - h // 2)
 
     # ---------- данные ----------
@@ -256,11 +257,17 @@ class TankPanel:
                   f"{fmt_num(self.hp)} / {fmt_num(self.max_hp)}")
 
     def _draw_reload(self, screen):
-        if self.reload_left <= 0.0 or self.reload_total <= 0.0:
-            self._bar(screen, self.reload_bar, 1.0, C_READY, "готово")
-            return
-        frac = clamp(1.0 - self.reload_left / self.reload_total, 0.0, 1.0)
-        self._bar(screen, self.reload_bar, frac, C_LOADING, f"{self.reload_left:.1f} с")
+        ready = self.reload_left <= 0.0 or self.reload_total <= 0.0
+        frac = 1.0 if ready else clamp(1.0 - self.reload_left / self.reload_total, 0.0, 1.0)
+        bar = self.reload_bar
+        pygame.draw.rect(screen, SLIDER_BG_COLOR, bar, border_radius=3)
+        if frac > 0.0:
+            fill = pygame.Rect(bar.x, bar.y, max(2, int(bar.w * frac)), bar.h)
+            pygame.draw.rect(screen, C_READY if ready else C_LOADING, fill, border_radius=3)
+        pygame.draw.rect(screen, PANEL_BORDER, bar, 1, border_radius=3)
+
+        text = "–" if ready else f"{self.reload_left:.1f} с"
+        self._text(screen, text, FONT_SIZE_LABEL, TEXT_COLOR, bottomright=(bar.right, bar.y - 1))
 
     def _draw_speed(self, screen):
         cx = self.body.right - INFO_W // 2
@@ -283,10 +290,14 @@ class TankPanel:
         return icon
 
     def _draw_ammo(self, screen, mouse_pos):
+        locked = self.reload_left > 0.0
         for slot, rect in zip(self.ammo_slots, self.slot_rects):
             selected = slot.kind is self.ammo
+            blocked = locked and not selected
             if selected and self.firing:
                 bg = C_COMBAT_BG
+            elif blocked:
+                bg = BUTTON_COLORS["disabled"]
             elif rect.collidepoint(mouse_pos):
                 bg = BUTTON_COLORS["hover"]
             else:
@@ -299,23 +310,24 @@ class TankPanel:
                 pygame.draw.rect(screen, PANEL_BORDER, rect, 1, border_radius=5)
 
             icon = self._ammo_icon(slot.kind)
-            screen.blit(icon, icon.get_rect(center=(rect.centerx, rect.y + 20)))
+            screen.blit(icon, icon.get_rect(center=(rect.centerx, rect.y + 17)))
             if slot.key:
-                self._text(screen, slot.key, 12, TEXT_DIM, topright=(rect.right - 5, rect.y + 3))
-            self._text(screen, f"{slot.penetration:.0f} мм", 14, TEXT_COLOR,
-                       midbottom=(rect.centerx, rect.bottom - 4))
+                self._text(screen, slot.key, 12, TEXT_DIM, topright=(rect.right - 4, rect.y + 3))
+            self._text(screen, f"{slot.penetration:.0f} мм", 14,
+                       TEXT_DIM if blocked else TEXT_COLOR,
+                       midbottom=(rect.centerx, rect.bottom - 3))
             if selected:
                 self._draw_lock(screen, rect)
 
     def _draw_lock(self, screen, rect):
-        """Подброс: стрелять нельзя. Крест и убывающая полоска на выбранном снаряде."""
+        """Подброс: стрелять нельзя."""
         if self.lift_left <= 0.0 or self.lift_total <= 0.0:
             return
         frac = clamp(self.lift_left / self.lift_total, 0.0, 1.0)
         inner = rect.inflate(-16, -16)
         pygame.draw.line(screen, LOCK_COLOR, inner.topleft, inner.bottomright, 3)
         pygame.draw.line(screen, LOCK_COLOR, inner.bottomleft, inner.topright, 3)
-        pygame.draw.rect(screen, LOCK_COLOR, (rect.x, rect.y - 4, round(rect.w * frac), 3))
+        pygame.draw.rect(screen, LOCK_COLOR, (rect.x + 3, rect.y + 2, round((rect.w - 6) * frac), 3))
 
     def _draw_stun(self, screen):
         if self.stun_left <= 0.0:

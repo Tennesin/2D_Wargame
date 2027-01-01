@@ -147,7 +147,7 @@ class InputHandler:
     # ==========================================
     # КОМАНДА МАШИНЕ
     # ==========================================
-    def read_command(self, camera, *, follow_mouse=True, combat=False) -> VehicleCommand:
+    def read_command(self, camera, *, follow_mouse=True) -> VehicleCommand:
         """Снимок ввода -> команда для машины."""
 
         steer = float(Action.RIGHT in self.held) - float(Action.LEFT in self.held)
@@ -157,6 +157,6 @@ class InputHandler:
         if follow_mouse and self.pointer_in_world:
             aim_point = camera.screen_to_world(*self.mouse_pos)   # экран -> мир
 
-        fire = combat and self.mouse_owner == MouseOwner.FIRE
+        fire = self.mouse_owner == MouseOwner.FIRE
 
         return VehicleCommand(throttle=throttle, steer=steer, aim_point=aim_point, fire=fire)

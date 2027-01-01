@@ -11,10 +11,7 @@ class Modes:
         self.is_blocked = None           # колбэк() -> bool: ввод режимов временно запрещён
 
     def set_combat(self, on):
-        """При выключении стрельба обрывается."""
         self.combat = on
-        if not on:
-            self.input.release_mouse(MouseOwner.FIRE)
 
     def handle_hotkeys(self):
         inp = self.input

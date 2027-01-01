@@ -11,9 +11,9 @@ def build():
         KeyRow([_k(Action.FORWARD), _k(Action.LEFT), _k(Action.BACKWARD), _k(Action.RIGHT)],
                "Движение."),
         KeyRow([make_mouse_icon()], "Прицеливание."),
-        KeyRow([_k(Action.COMBAT)], combat),
-        KeyRow([make_mouse_icon("left")], "Огонь (только в боевом режиме)."),
-        KeyRow([_k(a) for a in AMMO_HOTKEYS], "Выбор снаряда."),
+        KeyRow([_k(Action.COMBAT)], combat + " Показывает пробитие, но перезарядка на 20% дольше."),
+        KeyRow([make_mouse_icon("left")], "Огонь."),
+        KeyRow([_k(a) for a in AMMO_HOTKEYS], "Выбор снаряда (не во время перезарядки)."),
         KeyRow([_k(Action.REPAIR)], "Починить сбитую гусеницу."),
         KeyRow([_k(Action.LOCK_TURRET)], "Зафиксировать башню."),
 

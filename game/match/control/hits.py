@@ -1,14 +1,29 @@
 """game/match/control/hits.py — попадания снарядов, линия прицела, уведомления о боях."""
 import math
 
-from engine import TargetType, AmmoKind
+from engine import TargetType, AmmoKind, heading_vector
 from vehicles import TRACK_SIDES
-from combat import compute_aim, splash_damage, module_hit, blast_damage, frag_armor_factor
+from combat import (
+    compute_aim, AimInfo, TargetSet, splash_damage,
+    module_hit, blast_damage, frag_armor_factor
+)
+from world import WorldBoundary
 
 SPLASH_ORIGIN_PUSH_PX = 3.0      # на сколько px точка взрыва отодвигается от грани, в которую попал снаряд
 
+class _SeenFleet:
+    """Техника глазами игрока: только то, что сейчас видно."""
+
+    def __init__(self, fleet, vision):
+        self.fleet = fleet
+        self.vision = vision
+
+    def raycast(self, x0, y0, x1, y1, ignore=None):
+        return self.fleet.raycast(x0, y0, x1, y1, ignore, self.vision.vehicle_visible)
+
 class CombatController:
-    def __init__(self, ctx, modes):
+
+    def __init__(self, ctx, modes, vision):
         self.tank = ctx.fleet.player
         self.walls = ctx.walls
         self.terrain = ctx.terrain
@@ -19,6 +34,9 @@ class CombatController:
         self.targets = ctx.targets
         self.settings = ctx.settings
         self.match_stats = ctx.match_stats
+        self.vision = vision
+        self.aim_targets = TargetSet(ctx.walls, ctx.terrain,
+                                     _SeenFleet(ctx.fleet, vision), WorldBoundary())
 
     def update(self, dt):
         hits, ricochets, misses, blasts = self.effects.update(dt, self.targets)
@@ -216,9 +234,14 @@ class CombatController:
         return best_obj is not None and best_obj is not target
 
     def aim_info(self):
-        """Траектория выстрела."""
-        if not self.tank.alive:
+        """Траектория выстрела с учётом того, что игрок знает."""
+        if not self.tank.alive or not self.modes.combat:
             return None
-        if not self.modes.combat:
-            return None
-        return compute_aim(self.tank, self.targets)
+        info = compute_aim(self.tank, self.aim_targets)
+        target = info.target
+        if (target is None or target.target_type is TargetType.VEHICLE
+                or self.vision.explored_at(*info.end)):
+            return info
+        dx, dy = heading_vector(self.tank.turret_angle)
+        reach = self.tank.round_stats().range_px
+        return AimInfo(info.start, (info.start[0] + dx * reach, info.start[1] + dy * reach))

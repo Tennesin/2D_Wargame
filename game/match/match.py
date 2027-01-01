@@ -44,7 +44,7 @@ class Match:
         self.modes = Modes(input_handler)
         self.modes.is_blocked = lambda: self.fleet.player.stunned
         self.camera_ctrl = CameraController(camera, input_handler)
-        self.combat = CombatController(self.ctx, self.modes)
+        self.combat = CombatController(self.ctx, self.modes, self.vision)
         self.tank_ctrl = TankController(self.ctx, input_handler, self.modes)
         self.clicks = ClickRouter(input_handler, self.camera_ctrl, self.modes)
 

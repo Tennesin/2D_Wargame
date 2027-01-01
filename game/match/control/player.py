@@ -14,9 +14,8 @@ class TankController:
 
     def update(self, dt, frozen=False):
         modes = self.modes
-        command = self.input.read_command(self.camera,
-                                          follow_mouse=modes.turret_follow,
-                                          combat=modes.combat)
+        self.tank.aim_assist = modes.combat
+        command = self.input.read_command(self.camera, follow_mouse=modes.turret_follow)
         if frozen:      # целиться можно, ехать и стрелять нельзя
             command = VehicleCommand(aim_point=command.aim_point)
         x0, y0 = self.tank.x, self.tank.y

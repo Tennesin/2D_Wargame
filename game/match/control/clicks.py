@@ -12,6 +12,6 @@ class ClickRouter:
         for button, pos in self.input.pop_world_clicks():
             if button == 3 and self.camera_ctrl.free_camera:
                 self.camera_ctrl.begin_pan(pos)
-            elif button == 1 and self.modes.combat:
+            elif button == 1:
                 self.input.grab_mouse(MouseOwner.FIRE, 1)
         self.camera_ctrl.update_pan()        # «чистый» ПКМ-клик в партии больше ничего не значит

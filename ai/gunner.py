@@ -52,6 +52,8 @@ class GunnerMixin:
         if abs(err) > FIRE_GATE_DEG:
             self._react_left = None
             return False
+        if me.reload_left <= 0.0:
+            self._pick_ammo(me, enemy)
 
         info = compute_aim(me, ctx.targets)
         res = info.result

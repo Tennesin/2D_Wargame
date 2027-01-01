@@ -7,7 +7,7 @@ from engine import shortest_angle_diff, Shot, heading_vector, bearing_deg, clamp
 from vehicles.chassis.vehicle import Vehicle
 from vehicles.gun.ammo import ammo_stats
 from vehicles.mods import apply_to_ammo
-from vehicles.gun.params import RECOIL_RISE_POW
+from vehicles.gun.params import RECOIL_RISE_POW, AIM_ASSIST_RELOAD_K
 
 class GunVehicle(Vehicle):
     AIM_DEAD_ZONE = 100.0   # если курсор ближе к оси орудия (1 м), орудие не дёргается
@@ -22,6 +22,9 @@ class GunVehicle(Vehicle):
         self.ammo = AmmoKind.AP         # выбранный тип снаряда (по умолчанию бронебойный)
         self.reload_total = 0.0         # длительность текущей перезарядки, с (нужна HUD)
         self._round_cache = None        # (spec, ammo, stats): пересчитывается при смене орудия или снаряда
+        self.aim_assist = False         # включён ли боевой режим (ставит только игрок)
+        self._assist_owed = False       # пользовался прицелом при готовом орудии
+        self._assist_paid = False       # штраф в текущей перезарядке уже начислен
 
     @property
     def turret_angle(self):
@@ -85,18 +88,33 @@ class GunVehicle(Vehicle):
         self.turret_rel_angle = new_rel % 360.0
 
     def _update_gun(self, fire, dt):
-        """Перезарядка и выстрел. Возвращает Shot, если выстрел произошёл в этом кадре."""
-        if not self.stunned:  # оглушение замораживает перезарядку
+        """Перезарядка и выстрел."""
+        if not self.stunned:
             self.reload_left = max(0.0, self.reload_left - dt)
         self.since_shot += dt
+        if self.aim_assist:
+            self._charge_aim_assist()
         if not fire or self.reload_left > 0.0 or self.stunned or self.fire_locked:
             return None
 
         stats = self.round_stats()
-        self.reload_total = self.reload_left = stats.reload
+        self._assist_paid = self._assist_owed or self.aim_assist
+        self._assist_owed = False
+        k = AIM_ASSIST_RELOAD_K if self._assist_paid else 1.0
+        self.reload_total = self.reload_left = stats.reload * k
         self.since_shot = 0.0
         mx, my = self.muzzle_point()
         return Shot(mx, my, self.turret_angle, stats)
+
+    def _charge_aim_assist(self):
+        """Плата за информацию прицела."""
+        if self.reload_left <= 0.0:
+            self._assist_owed = True
+        elif not self._assist_paid:
+            extra = self.reload_total * (AIM_ASSIST_RELOAD_K - 1.0)
+            self.reload_left += extra
+            self.reload_total += extra
+            self._assist_paid = True
 
     def muzzle_point(self):
         """Текущая позиция дульного среза (мировые px)."""
@@ -113,22 +131,13 @@ class GunVehicle(Vehicle):
         return c[2]
 
     def select_ammo(self, kind):
-        """Сменить тип снаряда. Если идёт перезарядка, прогресс сохраняется пропорционально:
-        иначе можно выстрелить ББ, переключиться на КС и получить его раньше положенного."""
-        if kind not in self.spec.ammo_kinds:
+        """Сменить тип снаряда."""
+        if kind not in self.spec.ammo_kinds or self.reload_left > 0.0:
             return
-        if kind is self.ammo:
-            return
-        old_total = self.reload_total
         self.ammo = kind
-        if self.reload_left > 0.0 and old_total > 0.0:
-            new_total = self.round_stats().reload
-            self.reload_left = self.reload_left / old_total * new_total
-            self.reload_total = new_total
 
     def hull_offset_to(self, x, y):
-        """Сколько градусов довернуть КОРПУС (+ по часовой), чтобы точка (x, y) попала в сектор орудия.
-        0, если башня круговая или точка уже в секторе (с запасом ARC_MARGIN_DEG)."""
+        """Сколько градусов довернуть КОРПУС (+ по часовой), чтобы точка (x, y) попала в сектор орудия."""
         half = self.spec.TURRET_ARC_DEG / 2.0
         if half >= 180.0:
             return 0.0

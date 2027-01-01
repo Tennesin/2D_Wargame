@@ -129,7 +129,8 @@ class EffectsSystem:
     def draw_ground(self, screen, camera, visible=None):
         """Всё, что лежит на земле (рисуется ДО танка)."""
         view = screen.get_rect()
-        items = [(s.bounds(camera), s.draw) for s in self.scorches]
+        items = [(s.bounds(camera), s.draw) for s in self.scorches
+                 if visible is None or visible(s.x, s.y)]
         items += [(s.shadow_bounds(camera), s.draw_shadow) for s in self.artillery_shells
                   if visible is None or visible(*s.ground_pos, s.owner)]
         items = [(rect, fn) for rect, fn in items if rect.colliderect(view)]
@@ -178,7 +179,7 @@ class EffectsSystem:
 
         self._draw_smoke(screen, camera, ok)
         for shell in self.shells:
-            if ok(shell.x, shell.y, shell.owner):
+            if ok(shell.x, shell.y):
                 shell.draw(screen, camera)
         for shell in self.artillery_shells:
             if ok(*shell.ground_pos, shell.owner):
