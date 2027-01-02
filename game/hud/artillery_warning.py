@@ -1,11 +1,9 @@
-"""game/hud/artillery_warning.py — предупреждение об ударе САУ: красная зона поражения, зона максимума
-и четыре красных треугольника, которые сходятся к центру и исчезают вместе со снарядом.
-Если зона целиком за экраном, у края рисуется красный указатель с секундами до падения."""
+"""game/hud/artillery_warning.py — предупреждение об ударе САУ."""
 import math
 import pygame
 
 from engine import AlphaLayer, get_text, clamp, lerp, FONT_SIZE_LABEL
-from .pointers import edge_point, draw_triangle
+from .pointers import edge_point, draw_triangle, avoid_map
 
 RED = (235, 55, 45)
 RED_DARK = (70, 10, 10)
@@ -26,6 +24,7 @@ EDGE_INSET = 40                                # отступ указателя
 EDGE_SIZE = 15
 
 class ArtilleryWarning:
+
     def __init__(self, effects, camera, viewer=None, settings=None, top_reserved=None):
         """viewer: функция без аргументов, возвращающая технику, чьими глазами смотрим."""
         self.effects = effects
@@ -99,6 +98,8 @@ class ArtilleryWarning:
         reserved = self.top_reserved() if self.top_reserved is not None else 0
         top = reserved + EDGE_SIZE + 6 if reserved else None
         px, py, ang = edge_point(w, h, sx, sy, EDGE_INSET, top)
+        px, py = avoid_map(w, px, py, EDGE_SIZE, EDGE_INSET)
+        ang = math.atan2(sy - py, sx - px)
         draw_triangle(screen, px, py, ang, EDGE_SIZE, EDGE_FILL, EDGE_DARK)
         label = get_text(f"{shell.time_left:.0f} с", FONT_SIZE_LABEL, EDGE_TEXT)
         off = EDGE_SIZE + 16

@@ -12,6 +12,7 @@ from ..hud.notifications import Notifier
 from ..hud.mode_layers import make_mode_hud
 from ..hud.tank_panel_link import TankPanelLink
 from ..hud.kill_feed_link import KillFeedLink
+from ..hud.battle_map import BattleMap
 from ..match.match import Match
 from ..match.rules import make_rules
 from ..view.play_view import PlayView
@@ -59,11 +60,14 @@ class PlayScene(Scene):
                                         self.match.spectator)
         self.kill_feed = KillFeed()
         self.kill_link = KillFeedLink(self.kill_feed, self.match.fleet)
+        self.battle_map = BattleMap(self.match)
+        self.input.ui_layers.append(self.battle_map)
+        self.battle_map.layout(size, self.mode_hud.top_reserved)
 
         yield 0.55, texts.LOADING_SCENERY
         self.view = PlayView(WorldGenerator(self.seed), self._clock, self.match,
                              self.tank_panel, self.notifier, session.settings,
-                             self.mode_hud, self.kill_feed)
+                             self.mode_hud, self.kill_feed, self.battle_map)
         self.view.renderer.set_anchor(tank.x, tank.y)
         for part in self.view.renderer.preload_iter(self.camera):
             yield 0.60 + 0.40 * part
@@ -120,6 +124,7 @@ class PlayScene(Scene):
 
         self.mode_hud.layout(size)
         self.tank_panel.update(size)
+        self.battle_map.layout(size, self.mode_hud.top_reserved)
 
         if self.pause.active:                  # пауза
             return
@@ -134,6 +139,7 @@ class PlayScene(Scene):
         self.kill_feed.update(dt)
         self.mode_hud.update(dt)
         self.panel_link.update()
+        self.battle_map.update()
         if not self.match.player.alive:
             self.match.stats.stop()            # личные показатели после гибели не растут
         if self.match.is_over:

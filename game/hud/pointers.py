@@ -7,6 +7,20 @@ from ui.damage_feed import occupied_corner
 from ui.upgrade_bar import right_zone
 
 CLEARANCE = 12          # зазор до интерфейса, px
+_map_zone = pygame.Rect(0, 0, 0, 0)     # где сейчас мини-карта
+
+def set_map_zone(rect):
+    _map_zone.update(rect)
+
+def avoid_map(width, px, py, size, inset):
+    """Сдвигает точку на рамке экрана из-под мини-карты: по правой кромке вниз, по верхней влево."""
+    pad = size + CLEARANCE
+    zone = _map_zone.inflate(2 * pad, 2 * pad)
+    if _map_zone.w == 0 or not zone.collidepoint(px, py):
+        return px, py
+    if px >= width - inset - 1.0:
+        return px, zone.bottom
+    return zone.left, py
 
 def edge_point(width, height, sx, sy, inset, top=None):
     """Точка на рамке экрана (с отступом inset), в которую упирается луч от центра экрана к (sx, sy)"""
@@ -33,14 +47,11 @@ def draw_triangle(screen, x, y, ang, size, fill, outline, width=2):
     pygame.draw.polygon(screen, outline, (tip, b1, b2), width)
 
 def marker_lift_px(tank, zoom):
-    """На сколько экранных px выше центра техники стоит её указатель.
-    Общая высота для синего маркера бота и для линии оглушения."""
+    """На сколько экранных px выше центра техники стоит её указатель."""
     return (tank.spec.COLLISION_HALF_L_PX + 60.0) * zoom + 10.0
 
 def avoid_interface(w, h, px, py, size, inset):
-    """Точку px, py на рамке экрана (отступ inset), занятую интерфейсом, сдвигает вдоль рамки.
-    Учитываются левый нижний угол (сводка и ряд снарядов) и панель улучшений у правой стороны.
-    size: размер самого указателя, нужен для зазора."""
+    """Точку px, py на рамке экрана (отступ inset), занятую интерфейсом, сдвигает вдоль рамки."""
     pad = size + CLEARANCE
 
     right, top = occupied_corner(h)
@@ -67,4 +78,4 @@ def avoid_interface(w, h, px, py, size, inset):
             px = max(inset, zone.left - pad)
         elif px >= w - inset - 1.0:                  # на правой кромке: поднимаемся выше панели
             py = max(inset, zone.top - pad)
-    return px, py
+    return avoid_map(w, px, py, size, inset)

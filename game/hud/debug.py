@@ -46,6 +46,7 @@ class DebugOverlay:
         self._right = []            # игровые строки (правый край)
         self._next_refresh = 0      # момент (мс), когда пора пересобрать строки
         self._mode = None           # "full" / "fps" / None: что показывалось в прошлый раз
+        self.map_rect = None
 
     def handle_hotkeys(self):
         if self.input.was_pressed(Action.TOGGLE_DEBUG):
@@ -100,6 +101,7 @@ class DebugOverlay:
         ] + self._round_lines() + self._ram_lines()
 
     def draw(self, screen):
+
         if self.visible:
             mode = "full"
             self._draw_contact(screen)
@@ -122,10 +124,28 @@ class DebugOverlay:
             self._next_refresh = now + self.REFRESH_MS
 
         w, h = screen.get_size()
-        left_limit = occupied_corner(h)[1] - self.BOTTOM_GAP       # выше ряда кнопок снарядов
-        right_limit = right_zone((w, h)).top - self.BOTTOM_GAP   # выше плашки раунда
+        left_limit = occupied_corner(h)[1] - self.BOTTOM_GAP       # выше панели танка
         self._draw_columns(screen, self._left, self.MARGIN, False, left_limit)
-        self._draw_columns(screen, self._right, w - self.MARGIN, True, right_limit)
+        self._draw_right(screen, w, h)
+
+    def _draw_right(self, screen, w, h):
+        """Игровые строки прижаты к низу: в выживании над слотами, иначе у края экрана."""
+        if self.spawner is not None:
+            bottom = right_zone((w, h)).top - self.BOTTOM_GAP
+        else:
+            bottom = h - self.MARGIN
+        top = self.TOP if self.map_rect is None else self.map_rect.bottom + self.BOTTOM_GAP
+        per_col = max(1, (bottom - top) // self.LINE_H)
+        edge = w - self.MARGIN
+        for start in range(0, len(self._right), per_col):
+            chunk = self._right[start:start + per_col]
+            y = bottom - len(chunk) * self.LINE_H
+            for shadow, label in chunk:
+                rect = label.get_rect(topright=(edge, y))
+                screen.blit(shadow, rect.move(1, 1))
+                screen.blit(label, rect)
+                y += self.LINE_H
+            edge -= max(label.get_width() for _, label in chunk) + self.COL_GAP
 
     def _render(self, lines):
         """Строки -> готовые поверхности (тень, текст)."""

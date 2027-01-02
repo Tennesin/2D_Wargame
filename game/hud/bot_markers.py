@@ -6,7 +6,7 @@ from ..config import BOT_MARKERS_ENABLED
 from engine import PX_PER_M, get_text, clamp, FONT_SIZE_LABEL, hp_color
 from ui import make_team_icon
 from .colors import FILL, TEXT, ALLY_FILL, ALLY_TEXT
-from .pointers import edge_point, marker_lift_px
+from .pointers import edge_point, marker_lift_px, avoid_map
 from ..content import texts
 
 EDGE_INSET = 24              # отступ значка от края экрана, px
@@ -72,6 +72,8 @@ class BotMarkers:
 
             # бот за экраном: значок у края и дистанция чуть глубже
             px, py, ang = edge_point(w, h, sx, sy, EDGE_INSET, top)
+            px, py = avoid_map(w, px, py, ICON_SIZE, EDGE_INSET)
+            ang = math.atan2(sy - py, sx - px)
             screen.blit(icon, icon.get_rect(center=(round(px), round(py))))
 
             dist_m = math.hypot(t.x - viewer.x, t.y - viewer.y) / PX_PER_M

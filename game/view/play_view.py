@@ -11,7 +11,7 @@ from .fog_renderer import FogRenderer
 
 class PlayView:
     def __init__(self, world, clock, match, tank_panel,
-                 notifier, settings, mode_hud, kill_feed):
+                 notifier, settings, mode_hud, kill_feed, battle_map):
         self.match = match
         self.tank_panel = tank_panel
         self.notifier = notifier
@@ -40,6 +40,8 @@ class PlayView:
         self.inspector = HoverInspector(ctx, match.input, match.modes, vision)
         notifier.visible = vision.point_visible
         notifier.known = vision.vehicle_visible
+        self.battle_map = battle_map
+        self.debug.map_rect = battle_map.rect
 
     def handle_hotkeys(self):
         """Клавиши, которые управляют только показом (сейчас: отладка)."""
@@ -70,6 +72,7 @@ class PlayView:
         self.debug.draw(screen)
         self.hud.draw(screen)
         self.kill_feed.draw(screen)
+        self.battle_map.draw(screen)
         # --- слои режима ---
         self.mode_hud.draw_ui(screen, mouse)
         # --- самый верх ---
